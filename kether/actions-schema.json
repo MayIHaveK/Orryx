@@ -4,11 +4,11 @@
     "schemaVersion": 3,
     "pluginId": "Orryx",
     "pluginVersion": "2.56.0",
-    "commit": "aa303de455c3b52e2ce02199044400d0605b9cf8",
+    "commit": "375be6419018ba9e9dc6ffe7c30454cbdef0354c",
     "plugin": {
         "id": "Orryx",
         "version": "2.56.0",
-        "commit": "aa303de455c3b52e2ce02199044400d0605b9cf8"
+        "commit": "375be6419018ba9e9dc6ffe7c30454cbdef0354c"
     },
     "types": {
         "any": {
