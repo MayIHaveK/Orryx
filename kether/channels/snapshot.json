@@ -2,9 +2,9 @@
     "$schema": "https://mayihavek.github.io/Orryx/kether/contracts/channel-manifest-v1.schema.json",
     "formatVersion": 1,
     "channel": "snapshot",
-    "releaseId": "Orryx@2.56.0+bafe64ffba64122b9ed23d1fdb283cb570f5226e",
+    "releaseId": "Orryx@2.56.0+aa303de455c3b52e2ce02199044400d0605b9cf8",
     "pluginVersion": "2.56.0",
-    "commit": "bafe64ffba64122b9ed23d1fdb283cb570f5226e",
-    "publishedAt": "2026-11-30T06:19:29Z",
-    "releaseManifest": "/Orryx/kether/snapshots/bafe64ffba64122b9ed23d1fdb283cb570f5226e/manifest.json"
+    "commit": "aa303de455c3b52e2ce02199044400d0605b9cf8",
+    "publishedAt": "2026-11-30T07:14:25Z",
+    "releaseManifest": "/Orryx/kether/snapshots/aa303de455c3b52e2ce02199044400d0605b9cf8/manifest.json"
 }
