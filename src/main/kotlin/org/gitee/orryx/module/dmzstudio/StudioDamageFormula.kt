@@ -64,7 +64,17 @@ internal class StudioDamageFormula private constructor(private val root: Node, v
             }
             return null
         }
-        fun compile(source: String): StudioDamageFormula = Parser(source).parse()
+        private const val MAX_CACHE_SIZE = 256
+        private val formulaCache = java.util.concurrent.ConcurrentHashMap<String, StudioDamageFormula>()
+        fun compile(source: String): StudioDamageFormula {
+            formulaCache[source]?.let { return it }
+            val compiled = Parser(source).parse()
+            if (formulaCache.size >= MAX_CACHE_SIZE) {
+                formulaCache.clear()
+            }
+            formulaCache.putIfAbsent(source, compiled)
+            return compiled
+        }
         private fun finite(value: Double): Double { require(value.isFinite()) { "伤害公式产生了非有限数值" }; return value }
     }
     private class Parser(val text: String) {

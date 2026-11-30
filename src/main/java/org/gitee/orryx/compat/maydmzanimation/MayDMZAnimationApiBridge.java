@@ -267,23 +267,33 @@ public final class MayDMZAnimationApiBridge {
     }
 
     public static boolean supportsChannelPlayback() {
-        if (service("playback") == null) return false;
-        try {
-            apiType("AnimationPlaybackService").getMethod("playChannel", Player.class, String.class,
-                    String.class, apiType("PlaybackMode"), float.class, int.class, float.class);
-            return true;
-        } catch (NoSuchMethodException absent) { return false; }
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null || service(bindings, "playback") == null) return false;
+        return bindings.playChannelMethod() != null;
     }
 
     public static long playChannel(Player player, String channel, String animation, String mode,
                                    float speed, int duration, float transition) {
-        Object service = service("playback");
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return 0L;
+        Object service = service(bindings, "playback");
         if (service == null) return 0L;
-        Class<?> modeType = apiType("PlaybackMode");
+        Class<?> modeType = bindings.apiType("PlaybackMode");
         Object playbackMode = invokeStatic(modeType, "parse", new Class<?>[]{String.class}, mode);
-        return ((Number) invoke(service, apiType("AnimationPlaybackService"), "playChannel",
-                new Class<?>[]{Player.class, String.class, String.class, modeType, float.class, int.class, float.class},
-                player, channel, animation, playbackMode, speed, duration, transition)).longValue();
+        Method playChannel = bindings.playChannelMethod();
+        if (playChannel == null) {
+            throw linkage("Incompatible MayDMZAnimation API: " + bindings.apiType("AnimationPlaybackService").getName() + "#playChannel", null);
+        }
+        try {
+            return ((Number) playChannel.invoke(service, player, channel, animation, playbackMode, speed, duration, transition)).longValue();
+        } catch (InvocationTargetException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw linkage("MayDMZAnimation API call failed: " + playChannel.getDeclaringClass().getName() + "#playChannel", cause);
+        } catch (ReflectiveOperationException error) {
+            throw linkage("Incompatible MayDMZAnimation API: " + playChannel.getDeclaringClass().getName() + "#playChannel", error);
+        }
     }
 
     public static boolean stopPlayback(Player player, float transition) {
@@ -308,7 +318,10 @@ public final class MayDMZAnimationApiBridge {
     }
 
     private static Object service(String accessor) {
-        ReflectionBindings bindings = bindingsOrNull();
+        return service(bindingsOrNull(), accessor);
+    }
+
+    private static Object service(ReflectionBindings bindings, String accessor) {
         if (bindings == null) return null;
         Optional<?> service = (Optional<?>) invokeStatic(
                 bindings.apiType("MayDMZAnimationApi"), accessor
@@ -460,12 +473,14 @@ public final class MayDMZAnimationApiBridge {
     }
 
     private static ReflectionBindings bindingsOrNull() {
+        ReflectionBindings current = cachedBindings;
+        if (current != null && current.plugin != null && current.plugin.isEnabled()) return current;
         Plugin plugin = resolveProviderPlugin();
         if (plugin == null) {
             if (cachedBindings != null) clearCache();
             return null;
         }
-        ReflectionBindings current = cachedBindings;
+        current = cachedBindings;
         if (current != null && current.plugin == plugin) return current;
         synchronized (MayDMZAnimationApiBridge.class) {
             current = cachedBindings;
@@ -493,10 +508,27 @@ public final class MayDMZAnimationApiBridge {
         private final Map<String, Class<?>> apiTypes = new ConcurrentHashMap<>();
         private final Map<MethodKey, Method> methods = new ConcurrentHashMap<>();
         private final Set<MethodKey> missingOptionalMethods = ConcurrentHashMap.newKeySet();
+        private volatile boolean playChannelResolved;
+        private volatile Method playChannelMethod;
 
         private ReflectionBindings(Plugin plugin) {
             this.plugin = plugin;
             this.classLoader = plugin.getClass().getClassLoader();
+        }
+
+        private Method playChannelMethod() {
+            if (playChannelResolved) return playChannelMethod;
+            Method resolved = findOptionalPublicMethod(
+                    apiType("AnimationPlaybackService"),
+                    "playChannel",
+                    new Class<?>[]{
+                            Player.class, String.class, String.class,
+                            apiType("PlaybackMode"), float.class, int.class, float.class
+                    }
+            );
+            playChannelMethod = resolved;
+            playChannelResolved = true;
+            return resolved;
         }
 
         private Class<?> apiType(String simpleName) {

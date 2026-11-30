@@ -8,6 +8,16 @@ import java.util.UUID;
 
 /** Optional DMZ roster; protected releases retain only this private bridge's named entry point. */
 public final class DmzPartyBridge {
+    private static final ClassValue<Method> GET_HANDLE = new ClassValue<Method>() {
+        @Override
+        protected Method computeValue(Class<?> type) {
+            try {
+                return type.getMethod("getHandle");
+            } catch (NoSuchMethodException e) {
+                return null;
+            }
+        }
+    };
     private static volatile Method members;
     private static volatile boolean resolved;
     private DmzPartyBridge() {}
@@ -45,7 +55,10 @@ public final class DmzPartyBridge {
         }
         Method method = members;
         if (method == null) return Collections.emptySet();
-        try { return (Set<UUID>) method.invoke(null, player.getClass().getMethod("getHandle").invoke(player)); }
-        catch (ReflectiveOperationException e) { throw new IllegalStateException("DMZ party roster unavailable", e); }
+        try {
+            Method getHandle = GET_HANDLE.get(player.getClass());
+            if (getHandle == null) throw new NoSuchMethodException(player.getClass().getName() + "#getHandle()");
+            return (Set<UUID>) method.invoke(null, getHandle.invoke(player));
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException("DMZ party roster unavailable", e); }
     }
 }

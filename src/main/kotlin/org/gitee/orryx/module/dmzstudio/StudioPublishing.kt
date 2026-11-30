@@ -25,8 +25,10 @@ internal object StudioPublishing {
     }
     private val work=mutableMapOf<UUID,Work>()
     private val tests=mutableMapOf<UUID,StudioModule.CastHandle>()
+    private val startingTests=mutableSetOf<UUID>()
     private var writer: UUID?=null
-    fun cancel(owner: UUID) { upload.cancel(owner);work.remove(owner)?.cancelled=true;tests.remove(owner)?.let { test -> Bukkit.getPlayer(owner)?.let { StudioModule.stop(it,test.id) } } }
+    fun isTesting(owner: UUID): Boolean = owner in tests || owner in startingTests
+    fun cancel(owner: UUID) { upload.cancel(owner);work.remove(owner)?.cancelled=true;startingTests.remove(owner);tests.remove(owner)?.let { test -> Bukkit.getPlayer(owner)?.let { StudioModule.stop(it,test.id) } } }
     fun shutdown() { (work.keys+tests.keys).toSet().forEach(::cancel);StudioPublishPreparation.shutdown() }
     fun overview(id: String): JsonObject {
         val current=StudioReleases.current(id)
@@ -51,7 +53,9 @@ internal object StudioPublishing {
             val current=requireNotNull(StudioReleases.current(id)) { "请先发布技能" }
             require(current.revision==obj.getValue("published").jsonPrimitive.content) { "发布版本已变化，请重新打开面板" }
             val parameter=org.gitee.orryx.core.kether.parameter.SkillParameter(id,player,1)
-            val handle=StudioModule.cast(player,id,parameter);tests[player.uniqueId]=handle
+            startingTests += player.uniqueId
+            val handle = try { StudioModule.cast(player,id,parameter) } finally { startingTests -= player.uniqueId }
+            tests[player.uniqueId]=handle
             reply(buildJsonObject { put("stage","testing");put("message","作者实机验收中 · 使用已发布版本，真实结算命中") })
             handle.completion.whenComplete { _,error -> main {
                 if(tests[player.uniqueId]!==handle)return@main

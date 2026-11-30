@@ -11,6 +11,8 @@ import kotlin.math.*
 /** Server-authoritative hit windows; the exact sampled polygon is also sent as the telegraph. */
 internal object StudioCombatExecutor : StudioRuntime.Executor {
     data class Hit(val cast: UUID, val window: String, val target: UUID, val requested: Double, val applied: Boolean, val healthDelta: Double)
+    private val NUMERIC_PLACEHOLDER_REGEX = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+    private val HEALTH_TELEMETRY_DEBUG = java.lang.Boolean.getBoolean("orryx.studio.combat.healthTelemetry")
     private val recent = ArrayDeque<Hit>()
     fun history() = recent.toList()
     override fun initialize(context: StudioRuntime.Context, track: StudioTrack) {
@@ -25,7 +27,7 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
                 require(key.startsWith("%")) { "DMZ 占位符不可用：$key" }
                 require(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) { "公式使用 $key，需要启用 PlaceholderAPI" }
                 val resolved = key.replacePlaceholder(player).trim()
-                require(resolved.matches(Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?"))) { "占位符 $key 没有返回纯数字" }
+                require(resolved.matches(NUMERIC_PLACEHOLDER_REGEX)) { "占位符 $key 没有返回纯数字" }
                 requireNotNull(resolved.toDoubleOrNull()) { "占位符 $key 数值无效" }
             }
         }
@@ -43,7 +45,7 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
     }
     private class Window(val context: StudioRuntime.Context, val player: Player, val track: StudioTrack, val range: StudioRange) : StudioRuntime.Resource {
         private val lease = StudioRanges.Lease(player, "${context.id}:${track.id}")
-        private val local = range.footprint()
+        private val local = if (range.telegraph) range.footprint() else emptyList()
         private val world = player.world.uid
         private val started = player.world.gameTime
         private val impact = started + range.warningTicks
@@ -53,7 +55,22 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
         private var closed = false
         private var anchorLocation = player.location
         private var pose = pose()
-        private data class Pose(val x: Double, val y: Double, val z: Double, val polygon: List<StudioRange.Point>, val bounds: StudioRangeCollision.Prepared)
+        private class Pose(
+            val x: Double,
+            val y: Double,
+            val z: Double,
+            val c: Double,
+            val s: Double,
+            val bounds: StudioRangeCollision.Prepared,
+            private val local: List<StudioRange.Point>,
+        ) {
+            private var cachedPolygon: List<StudioRange.Point>? = null
+            fun polygon(): List<StudioRange.Point> {
+                cachedPolygon?.let { return it }
+                return local.map { StudioRange.Point(x + c * it.x + s * it.z, z - s * it.x + c * it.z) }
+                    .also { cachedPolygon = it }
+            }
+        }
         private fun pose(): Pose {
             val location = anchorLocation
             val facing = Math.toRadians(-location.yaw.toDouble())
@@ -62,19 +79,29 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
             val z = location.z - sinF * track.offset[0] + cosF * track.offset[2]
             val yaw = facing + Math.toRadians(track.rotation[1].toDouble())
             val c = cos(yaw); val s = sin(yaw)
-            val polygon=local.map { StudioRange.Point(x + c * it.x + s * it.z, z - s * it.x + c * it.z) }
-            val y=location.y+track.offset[1]
-            return Pose(x,y,z,polygon,StudioRangeCollision.Prepared(polygon,y,range.height))
+            val y = location.y + track.offset[1]
+            return Pose(x, y, z, c, s, StudioRangeCollision.prepare(range, x, y, z, c, s), local)
         }
         override fun tick(tick: Int) {
             if (closed || !context.alive) return
             check(player.isOnline && !player.isDead && player.world.uid == world) { "施放者状态变化" }
             if (range.anchor == "FOLLOW") {
                 val next = player.location
-                if(next.x != anchorLocation.x || next.y != anchorLocation.y || next.z != anchorLocation.z || next.yaw != anchorLocation.yaw){anchorLocation=next;pose=pose()}
+                if (next.x != anchorLocation.x || next.y != anchorLocation.y || next.z != anchorLocation.z || next.yaw != anchorLocation.yaw) {
+                    anchorLocation = next
+                    pose = pose()
+                }
             }
-            if (range.telegraph && (tick == track.start - range.warningTicks || tick >= track.start || tick % 5 == 0))
-                lease.update(pose.polygon, pose.x, pose.y, pose.z, range, started, impact, end, context.preview)
+            if (range.telegraph) {
+                val shouldUpdateTelegraph = if (range.anchor == "FOLLOW") {
+                    tick == track.start - range.warningTicks || tick == track.start || tick % 2 == 0
+                } else {
+                    tick == track.start - range.warningTicks || tick % 5 == 0
+                }
+                if (shouldUpdateTelegraph) {
+                    lease.update(pose.polygon(), pose.x, pose.y, pose.z, range, started, impact, end, context.preview)
+                }
+            }
             if (tick < track.start || tick >= track.start + track.duration || context.preview) return
             var damageTick=tick
             if (range.motion.isNotEmpty()) {
@@ -86,23 +113,28 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
                 damageTick=start+motion.elapsed().toInt()
                 if(damageTick<track.start||damageTick>=track.start+track.duration)return
             }
-            val minX = pose.polygon.minOf { it.x }; val maxX = pose.polygon.maxOf { it.x }
-            val minZ = pose.polygon.minOf { it.z }; val maxZ = pose.polygon.maxOf { it.z }
-            val box = org.bukkit.util.BoundingBox(minX, pose.y, minZ, maxX, pose.y + range.height, maxZ)
+            val prepared = pose.bounds
+            val box = org.bukkit.util.BoundingBox(prepared.minX, pose.y, prepared.minZ, prepared.maxX, pose.y + range.height, prepared.maxZ)
             val candidates = player.world.getNearbyEntities(box) { it is LivingEntity && it.uniqueId != player.uniqueId }
                 .asSequence().filterIsInstance<LivingEntity>().filter { !it.isDead && it.isValid }
                 .take(128).sortedBy { it.location.distanceSquared(anchorLocation) }
+            val recordHealthTelemetry = HEALTH_TELEMETRY_DEBUG || StudioPublishing.isTesting(player.uniqueId)
             for (target in candidates) {
                 if (closed || !context.alive) break
                 if (!attempts.eligible(target.uniqueId,damageTick)) continue
                 val bounds = target.boundingBox
-                if (!pose.bounds.intersects(StudioRangeCollision.Bounds(bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ))) continue
+                if (!prepared.intersects(StudioRangeCollision.Bounds(bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ))) continue
                 if (!org.gitee.orryx.module.team.TeamRelations.hostile(player, target)) continue
                 attempts.record(target.uniqueId,damageTick)
-                val before = StudioDamageBridge.health(target)
-                val applied = StudioDamageBridge.hurt(player, target, damage, range.damageKind)
-                val delta = max(0.0, before - StudioDamageBridge.health(target))
-                recent.addLast(Hit(context.id, track.id, target.uniqueId, damage, applied, delta))
+                if (recordHealthTelemetry) {
+                    val before = StudioDamageBridge.health(target)
+                    val applied = StudioDamageBridge.hurt(player, target, damage, range.damageKind)
+                    val delta = max(0.0, before - StudioDamageBridge.health(target))
+                    recent.addLast(Hit(context.id, track.id, target.uniqueId, damage, applied, delta))
+                } else {
+                    val applied = StudioDamageBridge.hurt(player, target, damage, range.damageKind)
+                    recent.addLast(Hit(context.id, track.id, target.uniqueId, damage, applied, 0.0))
+                }
                 while (recent.size > 128) recent.removeFirst()
             }
         }

@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class MayDvzApiBridge {
     private static final String API_PACKAGE = "com.mayihavek.maydvz.api.";
+    private static final Class<?>[] NO_PARAMS = new Class<?>[0];
     private static final String[] PROVIDER_PLUGINS = new String[]{
             "MayDVZSuite",
             "MayDMZSkill",
@@ -42,25 +43,39 @@ public final class MayDvzApiBridge {
     }
 
     public static boolean available() {
-        return skillPackageAvailable() || kiControlAvailable();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return false;
+        return skillPackageAvailable(bindings) || kiControlAvailable(bindings);
     }
 
     public static boolean skillPackageAvailable() {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        return bindings != null && skillPackageAvailable(bindings);
+    }
+
+    private static boolean skillPackageAvailable(ReflectionBindings bindings) {
+        Object service = skillPackageService(bindings);
         if (service == null) return false;
-        return Boolean.TRUE.equals(invoke(service, apiType("SkillPackageService"), "isReady", new Class<?>[0]));
+        return Boolean.TRUE.equals(invoke(bindings, service, bindings.apiType("SkillPackageService"), "isReady", NO_PARAMS));
     }
 
     public static boolean kiControlAvailable() {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        return bindings != null && kiControlAvailable(bindings);
+    }
+
+    private static boolean kiControlAvailable(ReflectionBindings bindings) {
+        Object service = kiControlService(bindings);
         if (service == null) return false;
-        return Boolean.TRUE.equals(invoke(service, apiType("KiControlService"), "isReady", new Class<?>[0]));
+        return Boolean.TRUE.equals(invoke(bindings, service, bindings.apiType("KiControlService"), "isReady", NO_PARAMS));
     }
 
     public static Set<String> discoveredSkillPackageIds() {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return Collections.emptySet();
+        Object service = skillPackageService(bindings);
         if (service == null) return Collections.emptySet();
-        Object result = invoke(service, apiType("SkillPackageService"), "skillIds", new Class<?>[0]);
+        Object result = invoke(bindings, service, bindings.apiType("SkillPackageService"), "skillIds", NO_PARAMS);
         if (!(result instanceof Iterable)) return Collections.emptySet();
         Set<String> ids = new LinkedHashSet<String>();
         for (Object item : (Iterable<?>) result) {
@@ -70,13 +85,19 @@ public final class MayDvzApiBridge {
     }
 
     public static Optional<Map<String, Object>> getSkillPackageMetadata(String skillId) {
-        Object service = skillPackageService();
-        if (service == null || skillId == null || skillId.trim().isEmpty()) {
+        if (skillId == null || skillId.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return Optional.empty();
+        Object service = skillPackageService(bindings);
+        if (service == null) {
             return Optional.empty();
         }
         Optional<?> opt = (Optional<?>) invoke(
+                bindings,
                 service,
-                apiType("SkillPackageService"),
+                bindings.apiType("SkillPackageService"),
                 "getSkillPackage",
                 new Class<?>[]{String.class},
                 skillId
@@ -85,31 +106,33 @@ public final class MayDvzApiBridge {
             return Optional.empty();
         }
         Object view = opt.get();
-        Class<?> viewType = apiType("SkillPackageView");
+        Class<?> viewType = bindings.apiType("SkillPackageView");
         Map<String, Object> metadata = new LinkedHashMap<String, Object>();
-        metadata.put("id", invoke(view, viewType, "id", new Class<?>[0]));
-        metadata.put("displayName", invoke(view, viewType, "displayName", new Class<?>[0]));
-        metadata.put("category", invoke(view, viewType, "category", new Class<?>[0]));
-        metadata.put("icon", invoke(view, viewType, "icon", new Class<?>[0]));
-        metadata.put("nativeIcon", invoke(view, viewType, "nativeIcon", new Class<?>[0]));
-        metadata.put("cooldownMs", invoke(view, viewType, "cooldownMs", new Class<?>[0]));
-        metadata.put("kiCost", invoke(view, viewType, "kiCost", new Class<?>[0]));
-        metadata.put("chargeDurationMs", invoke(view, viewType, "chargeDurationMs", new Class<?>[0]));
-        metadata.put("formula", invoke(view, viewType, "formula", new Class<?>[0]));
-        metadata.put("hooksScriptPath", invoke(view, viewType, "hooksScriptPath", new Class<?>[0]));
-        metadata.put("trackKinds", invoke(view, viewType, "trackKinds", new Class<?>[0]));
-        metadata.put("timelineVersion", invoke(view, viewType, "timelineVersion", new Class<?>[0]));
+        metadata.put("id", invoke(bindings, view, viewType, "id", NO_PARAMS));
+        metadata.put("displayName", invoke(bindings, view, viewType, "displayName", NO_PARAMS));
+        metadata.put("category", invoke(bindings, view, viewType, "category", NO_PARAMS));
+        metadata.put("icon", invoke(bindings, view, viewType, "icon", NO_PARAMS));
+        metadata.put("nativeIcon", invoke(bindings, view, viewType, "nativeIcon", NO_PARAMS));
+        metadata.put("cooldownMs", invoke(bindings, view, viewType, "cooldownMs", NO_PARAMS));
+        metadata.put("kiCost", invoke(bindings, view, viewType, "kiCost", NO_PARAMS));
+        metadata.put("chargeDurationMs", invoke(bindings, view, viewType, "chargeDurationMs", NO_PARAMS));
+        metadata.put("formula", invoke(bindings, view, viewType, "formula", NO_PARAMS));
+        metadata.put("hooksScriptPath", invoke(bindings, view, viewType, "hooksScriptPath", NO_PARAMS));
+        metadata.put("trackKinds", invoke(bindings, view, viewType, "trackKinds", NO_PARAMS));
+        metadata.put("timelineVersion", invoke(bindings, view, viewType, "timelineVersion", NO_PARAMS));
         return Optional.of(Collections.unmodifiableMap(metadata));
     }
 
     public static double evaluateFormula(Player player, String formula, Map<String, Double> extraVariables) {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        Object service = bindings == null ? null : skillPackageService(bindings);
         if (service == null) {
             throw new IllegalStateException("MayDVZ SkillPackageService unavailable");
         }
         Object value = invoke(
+                bindings,
                 service,
-                apiType("SkillPackageService"),
+                bindings.apiType("SkillPackageService"),
                 "evaluateFormula",
                 new Class<?>[]{Player.class, String.class, Map.class},
                 player,
@@ -120,27 +143,33 @@ public final class MayDvzApiBridge {
     }
 
     public static String castSkillPackage(Player player, String skillId, Map<String, Object> context) {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return "UNAVAILABLE";
+        Object service = skillPackageService(bindings);
         if (service == null) return "UNAVAILABLE";
         Object result = invoke(
+                bindings,
                 service,
-                apiType("SkillPackageService"),
+                bindings.apiType("SkillPackageService"),
                 "castSkill",
                 new Class<?>[]{Player.class, String.class, Map.class},
                 player,
                 skillId,
                 context == null ? Collections.<String, Object>emptyMap() : context
         );
-        Object status = invoke(result, apiType("SkillCastResult"), "status", new Class<?>[0]);
+        Object status = invoke(bindings, result, bindings.apiType("SkillCastResult"), "status", NO_PARAMS);
         return status == null ? "FAILED" : status.toString();
     }
 
     public static boolean cancelSkillPackage(Player player, String skillId) {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return false;
+        Object service = skillPackageService(bindings);
         if (service == null) return false;
         return Boolean.TRUE.equals(invoke(
+                bindings,
                 service,
-                apiType("SkillPackageService"),
+                bindings.apiType("SkillPackageService"),
                 "cancelCast",
                 new Class<?>[]{Player.class, String.class},
                 player,
@@ -149,11 +178,14 @@ public final class MayDvzApiBridge {
     }
 
     public static long remainingCooldownMs(Player player, String skillId) {
-        Object service = skillPackageService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return 0L;
+        Object service = skillPackageService(bindings);
         if (service == null) return 0L;
         Object val = invoke(
+                bindings,
                 service,
-                apiType("SkillPackageService"),
+                bindings.apiType("SkillPackageService"),
                 "remainingCooldownMs",
                 new Class<?>[]{Player.class, String.class},
                 player,
@@ -172,14 +204,17 @@ public final class MayDvzApiBridge {
             Integer lifetime,
             Map<String, String> overrides
     ) {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return null;
+        Object service = kiControlService(bindings);
         if (service == null) return null;
-        Object spec = buildShotSpec(preset, targetUuid, damage, size, speed, lifetime, overrides);
+        Object spec = buildShotSpec(bindings, preset, targetUuid, damage, size, speed, lifetime, overrides);
         return (UUID) invoke(
+                bindings,
                 service,
-                apiType("KiControlService"),
+                bindings.apiType("KiControlService"),
                 "fireShot",
-                new Class<?>[]{Player.class, apiType("KiShotSpec")},
+                new Class<?>[]{Player.class, bindings.apiType("KiShotSpec")},
                 player,
                 spec
         );
@@ -193,20 +228,23 @@ public final class MayDvzApiBridge {
             int lifetimeTicks,
             Map<String, String> overrides
     ) {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return false;
+        Object service = kiControlService(bindings);
         if (service == null) return false;
-        Class<?> specType = apiType("KiChargeSpec");
-        Class<?> builderType = apiType("KiChargeSpec$Builder");
-        Object builder = invoke(null, specType, "builder", new Class<?>[]{String.class, String.class}, sessionKey, profile);
-        invoke(builder, builderType, "growTicks", new Class<?>[]{int.class}, growTicks);
-        invoke(builder, builderType, "lifetimeTicks", new Class<?>[]{int.class}, lifetimeTicks);
+        Class<?> specType = bindings.apiType("KiChargeSpec");
+        Class<?> builderType = bindings.apiType("KiChargeSpec$Builder");
+        Object builder = invoke(bindings, null, specType, "builder", new Class<?>[]{String.class, String.class}, sessionKey, profile);
+        invoke(bindings, builder, builderType, "growTicks", new Class<?>[]{int.class}, growTicks);
+        invoke(bindings, builder, builderType, "lifetimeTicks", new Class<?>[]{int.class}, lifetimeTicks);
         if (overrides != null && !overrides.isEmpty()) {
-            invoke(builder, builderType, "overrides", new Class<?>[]{Map.class}, overrides);
+            invoke(bindings, builder, builderType, "overrides", new Class<?>[]{Map.class}, overrides);
         }
-        Object spec = invoke(builder, builderType, "build", new Class<?>[0]);
+        Object spec = invoke(bindings, builder, builderType, "build", NO_PARAMS);
         return Boolean.TRUE.equals(invoke(
+                bindings,
                 service,
-                apiType("KiControlService"),
+                bindings.apiType("KiControlService"),
                 "startCharge",
                 new Class<?>[]{Player.class, specType},
                 player,
@@ -221,11 +259,14 @@ public final class MayDvzApiBridge {
             int transitionTicks,
             Map<String, String> overrides
     ) {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return false;
+        Object service = kiControlService(bindings);
         if (service == null) return false;
         return Boolean.TRUE.equals(invoke(
+                bindings,
                 service,
-                apiType("KiControlService"),
+                bindings.apiType("KiControlService"),
                 "advanceStage",
                 new Class<?>[]{Player.class, String.class, String.class, int.class, Map.class},
                 player,
@@ -243,16 +284,19 @@ public final class MayDvzApiBridge {
             UUID targetUuid,
             Map<String, String> overrides
     ) {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return null;
+        Object service = kiControlService(bindings);
         if (service == null) return null;
         Object shotSpec = (presetOverride == null || presetOverride.trim().isEmpty())
                 ? null
-                : buildShotSpec(presetOverride, targetUuid, null, null, null, null, overrides);
+                : buildShotSpec(bindings, presetOverride, targetUuid, null, null, null, null, overrides);
         return (UUID) invoke(
+                bindings,
                 service,
-                apiType("KiControlService"),
+                bindings.apiType("KiControlService"),
                 "releaseCharge",
-                new Class<?>[]{Player.class, String.class, apiType("KiShotSpec")},
+                new Class<?>[]{Player.class, String.class, bindings.apiType("KiShotSpec")},
                 player,
                 sessionKey,
                 shotSpec
@@ -260,11 +304,14 @@ public final class MayDvzApiBridge {
     }
 
     public static boolean cancelKiCharge(Player player, String sessionKey) {
-        Object service = kiControlService();
+        ReflectionBindings bindings = bindingsOrNull();
+        if (bindings == null) return false;
+        Object service = kiControlService(bindings);
         if (service == null) return false;
         return Boolean.TRUE.equals(invoke(
+                bindings,
                 service,
-                apiType("KiControlService"),
+                bindings.apiType("KiControlService"),
                 "cancelCharge",
                 new Class<?>[]{Player.class, String.class},
                 player,
@@ -279,6 +326,7 @@ public final class MayDvzApiBridge {
     }
 
     private static Object buildShotSpec(
+            ReflectionBindings bindings,
             String preset,
             UUID targetUuid,
             Double damage,
@@ -287,53 +335,42 @@ public final class MayDvzApiBridge {
             Integer lifetime,
             Map<String, String> overrides
     ) {
-        Class<?> specType = apiType("KiShotSpec");
-        Class<?> builderType = apiType("KiShotSpec$Builder");
-        Object builder = invoke(null, specType, "builder", new Class<?>[]{String.class}, preset);
+        Class<?> specType = bindings.apiType("KiShotSpec");
+        Class<?> builderType = bindings.apiType("KiShotSpec$Builder");
+        Object builder = invoke(bindings, null, specType, "builder", new Class<?>[]{String.class}, preset);
         if (targetUuid != null) {
-            invoke(builder, builderType, "targetUuid", new Class<?>[]{UUID.class}, targetUuid);
+            invoke(bindings, builder, builderType, "targetUuid", new Class<?>[]{UUID.class}, targetUuid);
         }
         if (damage != null) {
-            invoke(builder, builderType, "damage", new Class<?>[]{Double.class}, damage);
+            invoke(bindings, builder, builderType, "damage", new Class<?>[]{Double.class}, damage);
         }
         if (size != null) {
-            invoke(builder, builderType, "size", new Class<?>[]{Float.class}, size);
+            invoke(bindings, builder, builderType, "size", new Class<?>[]{Float.class}, size);
         }
         if (speed != null) {
-            invoke(builder, builderType, "speed", new Class<?>[]{Float.class}, speed);
+            invoke(bindings, builder, builderType, "speed", new Class<?>[]{Float.class}, speed);
         }
         if (lifetime != null) {
-            invoke(builder, builderType, "lifetime", new Class<?>[]{Integer.class}, lifetime);
+            invoke(bindings, builder, builderType, "lifetime", new Class<?>[]{Integer.class}, lifetime);
         }
         if (overrides != null && !overrides.isEmpty()) {
-            invoke(builder, builderType, "overrides", new Class<?>[]{Map.class}, overrides);
+            invoke(bindings, builder, builderType, "overrides", new Class<?>[]{Map.class}, overrides);
         }
-        return invoke(builder, builderType, "build", new Class<?>[0]);
+        return invoke(bindings, builder, builderType, "build", NO_PARAMS);
     }
 
-    private static Object skillPackageService() {
-        ReflectionBindings bindings = bindingsOrNull();
-        if (bindings == null) return null;
-        Optional<?> opt = (Optional<?>) invoke(null, bindings.apiType("MayDvzApi"), "skillPackages", new Class<?>[0]);
+    private static Object skillPackageService(ReflectionBindings bindings) {
+        Optional<?> opt = (Optional<?>) invoke(bindings, null, bindings.apiType("MayDvzApi"), "skillPackages", NO_PARAMS);
         return opt != null && opt.isPresent() ? opt.get() : null;
     }
 
-    private static Object kiControlService() {
-        ReflectionBindings bindings = bindingsOrNull();
-        if (bindings == null) return null;
-        Optional<?> opt = (Optional<?>) invoke(null, bindings.apiType("MayDvzApi"), "kiControl", new Class<?>[0]);
+    private static Object kiControlService(ReflectionBindings bindings) {
+        Optional<?> opt = (Optional<?>) invoke(bindings, null, bindings.apiType("MayDvzApi"), "kiControl", NO_PARAMS);
         return opt != null && opt.isPresent() ? opt.get() : null;
-    }
-
-    private static Class<?> apiType(String simpleName) {
-        ReflectionBindings bindings = bindingsOrNull();
-        if (bindings == null) {
-            throw linkage("MayDVZ API provider is unavailable", null);
-        }
-        return bindings.apiType(simpleName);
     }
 
     private static Object invoke(
+            ReflectionBindings bindings,
             Object target,
             Class<?> owner,
             String name,
@@ -341,10 +378,6 @@ public final class MayDvzApiBridge {
             Object... arguments
     ) {
         try {
-            ReflectionBindings bindings = bindingsOrNull();
-            if (bindings == null) {
-                throw linkage("MayDVZ API provider is unavailable", null);
-            }
             Method method = bindings.method(owner, name, parameterTypes);
             return method.invoke(target, arguments);
         } catch (InvocationTargetException error) {
@@ -364,6 +397,10 @@ public final class MayDvzApiBridge {
     }
 
     private static ReflectionBindings bindingsOrNull() {
+        ReflectionBindings current = cachedBindings;
+        if (current != null && current.plugin != null && current.plugin.isEnabled()) {
+            return current;
+        }
         Plugin provider = resolveProviderPlugin();
         if (provider == null) {
             ClassLoader fallbackLoader = resolveDirectClassLoader();
@@ -371,7 +408,7 @@ public final class MayDvzApiBridge {
                 if (cachedBindings != null) clearCache();
                 return null;
             }
-            ReflectionBindings current = cachedBindings;
+            current = cachedBindings;
             if (current != null && current.plugin == null && current.classLoader == fallbackLoader) {
                 return current;
             }
@@ -384,7 +421,7 @@ public final class MayDvzApiBridge {
                 return current;
             }
         }
-        ReflectionBindings current = cachedBindings;
+        current = cachedBindings;
         if (current != null && current.plugin == provider) {
             return current;
         }
