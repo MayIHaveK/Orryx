@@ -217,6 +217,13 @@ taboolib {
             name("CraneAttribute").optional(true)
             name("MayDMZAnimation").optional(true)
             name("MayDMZParticle").optional(true)
+            name("MayDMZKiControl").optional(true)
+            name("MayDMZSkill").optional(true)
+            name("MayDVZAnimation").optional(true)
+            name("MayDVZParticle").optional(true)
+            name("MayDVZKiControl").optional(true)
+            name("MayDVZSkill").optional(true)
+            name("MayDVZSuite").optional(true)
         }
     }
     relocate("com.github.benmanes.caffeine", "org.gitee.orryx.caffeine")
@@ -343,22 +350,32 @@ val verifyMayDmzCompatIsolation = tasks.register("verifyMayDmzCompatIsolation") 
             check(bridge in entries) { "MayDMZAnimation API bridge is missing from ${archive.name}" }
             val particleBridge = "org/gitee/orryx/compat/maydmzparticle/MayDMZParticleApiBridge.class"
             check(particleBridge in entries) { "MayDMZParticle API bridge is missing from ${archive.name}" }
+            val mayDvzBridge = "org/gitee/orryx/compat/dmz/MayDvzApiBridge.class"
+            check(mayDvzBridge in entries) { "MayDvzApiBridge is missing from ${archive.name}" }
+            val skillDiscovery = "org/gitee/orryx/compat/dmz/SkillPackageDiscovery.class"
+            check(skillDiscovery in entries) { "SkillPackageDiscovery is missing from ${archive.name}" }
             check(entries.none { it.startsWith("com/mayihavek/dmzanimation/api/") }) {
                 "MayDMZAnimation API classes must remain compileOnly and must not be bundled into Orryx"
             }
             check(entries.none { it.startsWith("com/mayihavek/dmzparticle/api/") }) {
                 "MayDMZParticle API classes must remain optional and must not be bundled into Orryx"
             }
-            val bytes = zip.getInputStream(zip.getEntry(bridge)).use { it.readBytes() }
-            val majorVersion = (bytes[6].toInt() and 0xff) shl 8 or (bytes[7].toInt() and 0xff)
-            check(majorVersion == 52) {
-                "Optional MayDMZAnimation bridge must remain Java 8 bytecode, found class version $majorVersion"
+            check(entries.none { it.startsWith("com/mayihavek/maydvz/api/") }) {
+                "MayDVZ API classes must remain optional and must not be bundled into Orryx"
             }
-            val particleBytes = zip.getInputStream(zip.getEntry(particleBridge)).use { it.readBytes() }
-            val particleMajorVersion = (particleBytes[6].toInt() and 0xff) shl 8 or
-                (particleBytes[7].toInt() and 0xff)
-            check(particleMajorVersion == 52) {
-                "Optional MayDMZParticle bridge must remain Java 8 bytecode, found class version $particleMajorVersion"
+            val compatPrefixes = listOf(
+                "org/gitee/orryx/compat/dmz/",
+                "org/gitee/orryx/compat/maydmzanimation/",
+                "org/gitee/orryx/compat/maydmzparticle/"
+            )
+            entries.filter { name ->
+                name.endsWith(".class") && compatPrefixes.any { prefix -> name.startsWith(prefix) }
+            }.forEach { classEntry ->
+                val classBytes = zip.getInputStream(zip.getEntry(classEntry)).use { it.readBytes() }
+                val major = (classBytes[6].toInt() and 0xff) shl 8 or (classBytes[7].toInt() and 0xff)
+                check(major == 52) {
+                    "Compat class $classEntry must remain Java 8 bytecode (52), found class version $major"
+                }
             }
         }
     }

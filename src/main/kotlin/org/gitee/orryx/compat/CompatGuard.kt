@@ -139,6 +139,10 @@ internal class ProviderScopedLinkageFallback<T>(
         }
     }
 
+    internal fun reset() {
+        clearFailure()
+    }
+
     private fun clearFailure() {
         if (failedProvider === NoFailedProvider) return
         synchronized(this) {

@@ -69,7 +69,7 @@ internal object StudioPublishAssets {
         val id = "studio.$ns"
         val json = buildJsonObject {
             put("format_version", "1.8.0"); putJsonObject("animations") { put(id, clip) }
-            if (metadata != null) putJsonObject("dragonminez_remote") { put("version",1); putJsonObject("animations") { put(id,metadata) } }
+            if (metadata != null) putJsonObject("dragonversez_remote") { put("version",1); putJsonObject("animations") { put(id,metadata) } }
         }
         return Bundle(plugin,"animations",ns,mapOf("clip.animation.json" to json.toString().toByteArray()),listOf(id))
     }

@@ -8,31 +8,44 @@ import java.util.UUID;
 
 /** Optional DMZ roster; protected releases retain only this private bridge's named entry point. */
 public final class DmzPartyBridge {
-    private static Method members;
-    private static boolean resolved;
+    private static volatile Method members;
+    private static volatile boolean resolved;
     private DmzPartyBridge() {}
+    public static void clearCache() {
+        synchronized (DmzPartyBridge.class) {
+            members = null;
+            resolved = false;
+        }
+    }
     @SuppressWarnings("unchecked")
     public static Set<UUID> members(Player player) {
         if (!resolved) {
-            for (String className : new String[]{
-                    "com.dragonversez.internal.studio.StudioPartySnapshot",
-                    "com.dragonminez.internal.studio.StudioPartySnapshot"
-            }) {
-                try {
-                    Class<?> bridge = Class.forName(className);
-                    for (Method method : bridge.getMethods()) {
-                        if (method.getName().equals("members") && method.getParameterCount() == 1) {
-                            members = method;
-                            break;
-                        }
+            synchronized (DmzPartyBridge.class) {
+                if (!resolved) {
+                    Method found = null;
+                    for (String className : new String[]{
+                            "com.dragonversez.internal.studio.StudioPartySnapshot",
+                            "com.dragonminez.internal.studio.StudioPartySnapshot"
+                    }) {
+                        try {
+                            Class<?> bridge = StudioDamageBridge.loadClass(className);
+                            for (Method method : bridge.getMethods()) {
+                                if (method.getName().equals("members") && method.getParameterCount() == 1) {
+                                    found = method;
+                                    break;
+                                }
+                            }
+                            if (found != null) break;
+                        } catch (ClassNotFoundException ignored) { /* Older/non-DMZ servers retain their existing team providers. */ }
                     }
-                    if (members != null) break;
-                } catch (ClassNotFoundException ignored) { /* Older/non-DMZ servers retain their existing team providers. */ }
+                    members = found;
+                    resolved = true;
+                }
             }
-            resolved = true;
         }
-        if (members==null) return Collections.emptySet();
-        try { return (Set<UUID>) members.invoke(null, player.getClass().getMethod("getHandle").invoke(player)); }
-        catch (ReflectiveOperationException e) { throw new IllegalStateException("DMZ party roster unavailable",e); }
+        Method method = members;
+        if (method == null) return Collections.emptySet();
+        try { return (Set<UUID>) method.invoke(null, player.getClass().getMethod("getHandle").invoke(player)); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException("DMZ party roster unavailable", e); }
     }
 }

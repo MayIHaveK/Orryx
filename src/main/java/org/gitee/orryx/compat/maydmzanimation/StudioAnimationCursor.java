@@ -22,12 +22,27 @@ public final class StudioAnimationCursor {
             throw new IllegalStateException("动作实例反馈需要新版 MayDMZAnimation", error);
         }
     }
+    public static void clearCache() {
+        synchronized (StudioAnimationCursor.class) {
+            cached = null;
+        }
+    }
     private static Binding binding() throws ReflectiveOperationException {
         org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("MayDMZAnimation");
-        if (plugin == null || !plugin.isEnabled()) throw new IllegalStateException("MayDMZAnimation unavailable");
+        if (plugin == null || !plugin.isEnabled()) {
+            if (cached != null) clearCache();
+            throw new IllegalStateException("MayDMZAnimation unavailable");
+        }
         Binding b = cached;
-        if (b == null || b.plugin != plugin) { b = new Binding(plugin); cached = b; }
-        return b;
+        if (b != null && b.plugin == plugin) return b;
+        synchronized (StudioAnimationCursor.class) {
+            b = cached;
+            if (b == null || b.plugin != plugin) {
+                b = new Binding(plugin);
+                cached = b;
+            }
+            return b;
+        }
     }
     private static final class Binding {
         final org.bukkit.plugin.Plugin plugin; final Method provider, sample, state, start, duration, elapsed;

@@ -8,9 +8,12 @@ import java.lang.reflect.InvocationTargetException
 
 /** Narrow optional routing only. MayDMZSkill owns schema, formula validation and atomic YAML writes. */
 internal object StudioSkillSlots {
+    private fun provider() = listOf("MayDMZSkill", "MayDVZSkill", "MayDVZSuite")
+        .firstNotNullOfOrNull { name -> Bukkit.getPluginManager().getPlugin(name)?.takeIf { it.isEnabled } }
+
     fun available(player: Player): Boolean = try {
-        val plugin = Bukkit.getPluginManager().getPlugin("MayDMZSkill")
-        plugin != null && plugin.isEnabled && player.hasPermission("maydmzskill.studio") &&
+        val plugin = provider()
+        plugin != null && player.hasPermission("maydmzskill.studio") &&
             plugin.javaClass.getMethod("studioSkillConfigurationVersion").invoke(plugin) == 1
     } catch (_: ReflectiveOperationException) { false }
 
@@ -18,7 +21,7 @@ internal object StudioSkillSlots {
         require(available(player)) { "请启用支持工作台的 MayDMZSkill，并授予 maydmzskill.studio 权限" }
         if(request["op"]?.jsonPrimitive?.content in setOf("slot_check","slot_publish"))
             require(player.hasPermission(StudioPublishing.PERMISSION)) { "缺少 ${StudioPublishing.PERMISSION} 权限" }
-        val plugin = requireNotNull(Bukkit.getPluginManager().getPlugin("MayDMZSkill"))
+        val plugin = requireNotNull(provider())
         val value = try {
             plugin.javaClass.getMethod("studioSkillConfiguration",Player::class.java,String::class.java,String::class.java)
                 .invoke(plugin,player,session,request.toString()) as String

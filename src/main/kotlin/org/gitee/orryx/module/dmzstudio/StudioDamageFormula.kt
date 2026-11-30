@@ -10,7 +10,60 @@ internal class StudioDamageFormula private constructor(private val root: Node, v
         return result
     }
     companion object {
-        val builtins = setOf("STR", "AGI", "TEC", "CON", "WIL", "SPI", "BASE_STR", "BASE_AGI", "BASE_TEC", "BASE_CON", "BASE_WIL", "BASE_SPI", "HP", "MAX_HP", "KI", "MAX_KI", "STAMINA", "MAX_STAMINA", "MELEE_DAMAGE", "KI_DAMAGE", "RELEASE")
+        val builtins = setOf(
+            "STR", "AGI", "DEX", "TEC", "MND", "CON", "WIL", "SPI",
+            "BASE_STR", "BASE_AGI", "BASE_DEX", "BASE_TEC", "BASE_MND", "BASE_CON", "BASE_WIL", "BASE_SPI",
+            "HP", "MAX_HP", "KI", "MAX_KI", "STAMINA", "MAX_STAMINA",
+            "MELEE_DAMAGE", "STRIKE_DAMAGE", "KI_DAMAGE", "DEFENSE", "BATTLE_POWER", "RELEASE",
+            "dmz.strength", "dmz.dexterity", "dmz.agility", "dmz.constitution", "dmz.willpower",
+            "dmz.mind", "dmz.technique", "dmz.spirit",
+            "dmz.effectiveStrength", "dmz.effectiveDexterity", "dmz.effectiveAgility",
+            "dmz.effectiveConstitution", "dmz.effectiveWillpower", "dmz.effectiveMind",
+            "dmz.effectiveTechnique", "dmz.effectiveSpirit",
+            "dmz.strikeDamage", "dmz.meleeDamage", "dmz.kiDamage", "dmz.defense",
+            "dmz.battlePower", "dmz.health", "dmz.maxHealth", "dmz.ki", "dmz.maxKi",
+            "dmz.stamina", "dmz.maxStamina", "dmz.release"
+        )
+        val aliasCandidates: Map<String, List<String>> = mapOf(
+            "dmz.strength" to listOf("BASE_STR", "STR"),
+            "dmz.dexterity" to listOf("BASE_DEX", "BASE_AGI", "DEX", "AGI"),
+            "dmz.agility" to listOf("BASE_AGI", "BASE_DEX", "AGI", "DEX"),
+            "dmz.constitution" to listOf("BASE_CON", "CON"),
+            "dmz.willpower" to listOf("BASE_WIL", "WIL"),
+            "dmz.mind" to listOf("BASE_MND", "BASE_TEC", "MND", "TEC"),
+            "dmz.technique" to listOf("BASE_TEC", "BASE_MND", "TEC", "MND"),
+            "dmz.spirit" to listOf("BASE_SPI", "SPI"),
+            "dmz.effectiveStrength" to listOf("STR", "BASE_STR"),
+            "dmz.effectiveDexterity" to listOf("DEX", "AGI", "BASE_DEX", "BASE_AGI"),
+            "dmz.effectiveAgility" to listOf("AGI", "DEX", "BASE_AGI", "BASE_DEX"),
+            "dmz.effectiveConstitution" to listOf("CON", "BASE_CON"),
+            "dmz.effectiveWillpower" to listOf("WIL", "BASE_WIL"),
+            "dmz.effectiveMind" to listOf("MND", "TEC", "BASE_MND", "BASE_TEC"),
+            "dmz.effectiveTechnique" to listOf("TEC", "MND", "BASE_TEC", "BASE_MND"),
+            "dmz.effectiveSpirit" to listOf("SPI", "BASE_SPI"),
+            "dmz.strikeDamage" to listOf("STRIKE_DAMAGE"),
+            "dmz.meleeDamage" to listOf("MELEE_DAMAGE"),
+            "dmz.kiDamage" to listOf("KI_DAMAGE"),
+            "dmz.defense" to listOf("DEFENSE"),
+            "dmz.battlePower" to listOf("BATTLE_POWER"),
+            "dmz.health" to listOf("HP"),
+            "dmz.maxHealth" to listOf("MAX_HP"),
+            "dmz.ki" to listOf("KI"),
+            "dmz.maxKi" to listOf("MAX_KI"),
+            "dmz.stamina" to listOf("STAMINA"),
+            "dmz.maxStamina" to listOf("MAX_STAMINA"),
+            "dmz.release" to listOf("RELEASE")
+        )
+        fun resolveBuiltin(token: String, values: Map<String, Double>): Double? {
+            values[token]?.let { return it }
+            if (token.startsWith("{") && token.endsWith("}")) {
+                val inner = token.substring(1, token.length - 1)
+                aliasCandidates[inner]?.forEach { candidate ->
+                    values["{$candidate}"]?.let { return it }
+                }
+            }
+            return null
+        }
         fun compile(source: String): StudioDamageFormula = Parser(source).parse()
         private fun finite(value: Double): Double { require(value.isFinite()) { "伤害公式产生了非有限数值" }; return value }
     }

@@ -3,8 +3,13 @@ package org.gitee.orryx.compat.maydmzparticle
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
+import org.bukkit.event.server.PluginDisableEvent
 import org.gitee.orryx.compat.CompatGuard
 import org.gitee.orryx.utils.MayDMZParticlePlugin
+import taboolib.common.LifeCycle
+import taboolib.common.platform.Awake
+import taboolib.common.platform.event.EventPriority
+import taboolib.common.platform.event.SubscribeEvent
 import taboolib.common.util.unsafeLazy
 
 /** Optional particle boundary. Protocol, transfer and cache types remain owned by MayDMZParticle. */
@@ -15,6 +20,23 @@ object MayDMZParticleCompat {
         CompatGuard.degradePerProvider("MayDMZParticle", ApiBridge, fallback) {
             Bukkit.getPluginManager().getPlugin(MayDMZParticlePlugin.name)?.takeIf { it.isEnabled }
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    private fun onPluginDisable(event: PluginDisableEvent) {
+        if (event.plugin.name == MayDMZParticlePlugin.name) {
+            clearCache()
+        }
+    }
+
+    @Awake(LifeCycle.DISABLE)
+    private fun onDisable() {
+        clearCache()
+    }
+
+    internal fun clearCache() {
+        guarded.reset()
+        MayDMZParticleApiBridge.clearCache()
     }
 
     fun available() = guarded.invoke { it.available() }

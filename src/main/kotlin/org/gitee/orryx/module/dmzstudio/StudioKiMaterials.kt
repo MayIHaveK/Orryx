@@ -8,7 +8,8 @@ import java.lang.reflect.InvocationTargetException
 
 /** KiControl owns material files. Orryx owns editor identity, permissions and the live skill registry. */
 internal object StudioKiMaterials {
-    private fun provider()=Bukkit.getPluginManager().getPlugin("MayDMZKiControl")?.takeIf { it.isEnabled }
+    private fun provider() = listOf("MayDMZKiControl", "MayDVZKiControl", "MayDVZSuite")
+        .firstNotNullOfOrNull { name -> Bukkit.getPluginManager().getPlugin(name)?.takeIf { it.isEnabled } }
     fun available(): Boolean = try { provider()?.let { it.javaClass.getMethod("studioKiMaterialVersion").invoke(it)==1 }==true } catch (_:ReflectiveOperationException){ false }
     fun allowed(p:Player)=available() && p.hasPermission("maydmzki.studio")
     fun handle(p:Player, session:String, obj:JsonObject): JsonObject {

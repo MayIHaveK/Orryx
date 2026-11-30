@@ -2,8 +2,13 @@ package org.gitee.orryx.compat.maydmzanimation
 
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
+import org.bukkit.event.server.PluginDisableEvent
 import org.gitee.orryx.compat.CompatGuard
 import org.gitee.orryx.utils.MayDMZAnimationPlugin
+import taboolib.common.LifeCycle
+import taboolib.common.platform.Awake
+import taboolib.common.platform.event.EventPriority
+import taboolib.common.platform.event.SubscribeEvent
 import taboolib.common.util.unsafeLazy
 
 /** Optional boundary used by Kether actions without linking them to MayDMZAnimation classes. */
@@ -14,6 +19,24 @@ object MayDMZAnimationCompat {
         CompatGuard.degradePerProvider("MayDMZAnimation", ApiBridge, fallback) {
             Bukkit.getPluginManager().getPlugin(MayDMZAnimationPlugin.name)?.takeIf { it.isEnabled }
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    private fun onPluginDisable(event: PluginDisableEvent) {
+        if (event.plugin.name == MayDMZAnimationPlugin.name) {
+            clearCache()
+        }
+    }
+
+    @Awake(LifeCycle.DISABLE)
+    private fun onDisable() {
+        clearCache()
+    }
+
+    internal fun clearCache() {
+        guarded.reset()
+        MayDMZAnimationApiBridge.clearCache()
+        StudioAnimationCursor.clearCache()
     }
 
     fun available(): Boolean = guarded.invoke { it.available() }

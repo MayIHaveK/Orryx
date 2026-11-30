@@ -217,9 +217,18 @@ public final class MayDMZParticleApiBridge {
         return bindings;
     }
 
+    public static void clearCache() {
+        synchronized (MayDMZParticleApiBridge.class) {
+            cachedBindings = null;
+        }
+    }
+
     private static ReflectionBindings bindingsOrNull() {
-        Plugin plugin = Bukkit.getPluginManager().getPlugin("MayDMZParticle");
-        if (plugin == null || !plugin.isEnabled()) return null;
+        Plugin plugin = resolveProviderPlugin();
+        if (plugin == null) {
+            if (cachedBindings != null) clearCache();
+            return null;
+        }
         ReflectionBindings current = cachedBindings;
         if (current != null && current.plugin == plugin) return current;
         synchronized (MayDMZParticleApiBridge.class) {
@@ -230,6 +239,15 @@ public final class MayDMZParticleApiBridge {
             }
             return current;
         }
+    }
+
+    private static Plugin resolveProviderPlugin() {
+        org.bukkit.plugin.PluginManager pm = Bukkit.getPluginManager();
+        for (String name : new String[]{"MayDMZParticle", "MayDVZParticle", "MayDVZSuite"}) {
+            Plugin plugin = pm.getPlugin(name);
+            if (plugin != null && plugin.isEnabled()) return plugin;
+        }
+        return null;
     }
 
     private static final class ReflectionBindings {

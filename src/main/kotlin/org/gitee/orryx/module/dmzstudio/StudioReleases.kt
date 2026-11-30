@@ -2,9 +2,11 @@ package org.gitee.orryx.module.dmzstudio
 
 import kotlinx.serialization.json.JsonPrimitive
 import org.gitee.orryx.core.skill.skills.*
+import org.gitee.orryx.core.skill.ICastSkill
 import org.gitee.orryx.core.skill.SkillLoaderManager
 import org.gitee.orryx.core.skill.ISkill
 import org.gitee.orryx.dao.cache.MemoryCache
+import org.gitee.orryx.module.state.StateManager
 import taboolib.module.configuration.Configuration
 import taboolib.platform.BukkitPlugin
 
@@ -45,13 +47,23 @@ internal object StudioReleases {
         }
         return createSkill(value)
     }
-    fun activate(value: StudioPublishStore.Published, candidate: ISkill?) {
+    fun activate(value: StudioPublishStore.Published, candidate: ISkill?) =
+        activate(value, candidate, MemoryCache::invalidatePlayerSkills, StudioPreloads::requestRefresh)
+
+    internal fun activate(
+        value: StudioPublishStore.Published,
+        candidate: ISkill?,
+        invalidatePlayerSkills: () -> Unit,
+        requestPreloadRefresh: () -> Unit,
+    ) {
         val id = value.release.authored.id
         if (candidate != null) { SkillLoaderManager.installStudioSkill(id, candidate); generated += id }
+        val activeSkill = (candidate ?: SkillLoaderManager.getSkillLoader(id)) as? ICastSkill
+        if (activeSkill != null) StateManager.registerSkillState(activeSkill)
         published = published + (id to value)
         refreshBindings()
-        MemoryCache.invalidatePlayerSkills()
-        StudioPreloads.requestRefresh()
+        invalidatePlayerSkills()
+        requestPreloadRefresh()
     }
     private fun createSkill(value: StudioPublishStore.Release): ISkill {
         val id=value.authored.id

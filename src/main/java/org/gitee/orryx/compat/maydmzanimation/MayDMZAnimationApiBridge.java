@@ -453,9 +453,18 @@ public final class MayDMZAnimationApiBridge {
         }
     }
 
+    public static void clearCache() {
+        synchronized (MayDMZAnimationApiBridge.class) {
+            cachedBindings = null;
+        }
+    }
+
     private static ReflectionBindings bindingsOrNull() {
-        Plugin plugin = Bukkit.getPluginManager().getPlugin("MayDMZAnimation");
-        if (plugin == null || !plugin.isEnabled()) return null;
+        Plugin plugin = resolveProviderPlugin();
+        if (plugin == null) {
+            if (cachedBindings != null) clearCache();
+            return null;
+        }
         ReflectionBindings current = cachedBindings;
         if (current != null && current.plugin == plugin) return current;
         synchronized (MayDMZAnimationApiBridge.class) {
@@ -466,6 +475,15 @@ public final class MayDMZAnimationApiBridge {
             }
             return current;
         }
+    }
+
+    private static Plugin resolveProviderPlugin() {
+        org.bukkit.plugin.PluginManager pm = Bukkit.getPluginManager();
+        for (String name : new String[]{"MayDMZAnimation", "MayDVZAnimation", "MayDVZSuite"}) {
+            Plugin plugin = pm.getPlugin(name);
+            if (plugin != null && plugin.isEnabled()) return plugin;
+        }
+        return null;
     }
 
     /** Cached metadata only. Service providers are deliberately resolved for every API call. */

@@ -21,7 +21,7 @@ internal object StudioCombatExecutor : StudioRuntime.Executor {
         if (formula.variables.any { it.startsWith("{") } && !context.formulaValues.containsKey("{STR}"))
             StudioDamageBridge.attributes(player).forEach { (key, value) -> context.formulaValues["{$key}"] = value }
         context.damageByTrack[track.id] = formula.evaluate { key ->
-            context.formulaValues.getOrPut(key) {
+            StudioDamageFormula.resolveBuiltin(key, context.formulaValues) ?: context.formulaValues.getOrPut(key) {
                 require(key.startsWith("%")) { "DMZ 占位符不可用：$key" }
                 require(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) { "公式使用 $key，需要启用 PlaceholderAPI" }
                 val resolved = key.replacePlaceholder(player).trim()

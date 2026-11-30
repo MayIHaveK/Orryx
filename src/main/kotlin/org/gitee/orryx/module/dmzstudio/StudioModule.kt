@@ -13,6 +13,9 @@ import org.bukkit.event.entity.PlayerDeathEvent
 import org.bukkit.event.server.PluginDisableEvent
 import org.bukkit.plugin.messaging.PluginMessageListener
 import org.bukkit.scheduler.BukkitTask
+import org.gitee.orryx.compat.dmz.DmzPartyBridge
+import org.gitee.orryx.compat.dmz.MayDvzApiBridge
+import org.gitee.orryx.compat.dmz.StudioDamageBridge
 import org.gitee.orryx.compat.maydmzanimation.MayDMZAnimationCompat
 import org.gitee.orryx.compat.maydmzparticle.MayDMZParticleCompat
 import org.gitee.orryx.core.kether.parameter.IParameter
@@ -62,17 +65,34 @@ object StudioModule : PluginMessageListener {
         StudioPreloads.disable()
         StudioPublishing.shutdown()
         runtime.shutdown(); StudioRanges.clear(); timer?.cancel(); timer = null; editors.clear(); enabled = false
+        MayDMZAnimationCompat.clearCache()
+        MayDMZParticleCompat.clearCache()
+        StudioDamageBridge.clearCache()
+        DmzPartyBridge.clearCache()
+        MayDvzApiBridge.clearCache()
         CHANNELS.forEach {
             Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, it, this)
             Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, it)
         }
     }
     fun available() = enabled && (MayDMZAnimationCompat.available() || MayDMZParticleCompat.available())
+    internal fun canAuthorizeSession(
+        enabled: Boolean,
+        playbackAvailable: Boolean,
+        kiMaterialsAllowed: Boolean,
+        slotAuthoringAvailable: Boolean,
+    ): Boolean = enabled && (playbackAvailable || kiMaterialsAllowed || slotAuthoringAvailable)
+    private fun canOpenFor(player: Player): Boolean = canAuthorizeSession(
+        enabled = enabled,
+        playbackAvailable = MayDMZAnimationCompat.available() || MayDMZParticleCompat.available(),
+        kiMaterialsAllowed = StudioKiMaterials.allowed(player),
+        slotAuthoringAvailable = StudioSkillSlots.available(player),
+    )
     private fun primary() = check(Bukkit.isPrimaryThread()) { "Studio 只能在服务器主线程调用" }
     fun open(player: Player, id: String) {
         primary()
         require(player.hasPermission(PERMISSION)) { "缺少 $PERMISSION 权限" }
-        require(available() || enabled && StudioKiMaterials.allowed(player)) { "请启用动作、特效或气功材质提供者" }
+        require(canOpenFor(player)) { "请启用动作、特效、气功材质或技能槽位提供者" }
         require(resolveChannel(player) != null) { "客户端尚未注册 DMZ 技能工坊通道，请更新客户端或等待连接完成" }
         val doc = store.read(id)
         close(player)
@@ -103,7 +123,7 @@ object StudioModule : PluginMessageListener {
             if (capability["v"]?.jsonPrimitive?.intOrNull == 1 && StudioRanges.accept(player, capability)) return
         } catch (_: RuntimeException) { return }
         val editor = editors[player.uniqueId] ?: return
-        if (!player.hasPermission(PERMISSION) || !(available() || enabled && StudioKiMaterials.allowed(player))) { close(player); return }
+        if (!player.hasPermission(PERMISSION) || !canOpenFor(player)) { close(player); return }
         try {
             val text = message.toString(Charsets.UTF_8)
             StudioProject.boundedJson(text)
@@ -296,13 +316,38 @@ object StudioModule : PluginMessageListener {
     @SubscribeEvent private fun world(event: PlayerChangedWorldEvent) = remove(event.player, "world_changed")
     @SubscribeEvent private fun death(event: PlayerDeathEvent) = remove(event.entity, "death")
     @SubscribeEvent private fun providerEnabled(event: org.bukkit.event.server.PluginEnableEvent) {
-        if(event.plugin.name in setOf("MayDMZAnimation","MayDMZParticle")) StudioPreloads.requestRefresh()
+        if(event.plugin.name in setOf("MayDMZAnimation","MayDVZAnimation","MayDMZParticle","MayDVZParticle","MayDVZSuite")) StudioPreloads.requestRefresh()
+        if(event.plugin.name in setOf("MayDMZSkill","MayDVZSkill","MayDMZKiControl","MayDVZKiControl","MayDVZSuite")) MayDvzApiBridge.clearCache()
     }
     @SubscribeEvent private fun providerDisabled(event: PluginDisableEvent) {
-        if (event.plugin.name in setOf("MayDMZAnimation", "MayDMZParticle")) {
-            editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
-            StudioPreloads.requestRefresh()
-            runtime.shutdown()
+        when (event.plugin.name) {
+            "MayDMZAnimation", "MayDVZAnimation" -> {
+                editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
+                StudioPublishPreparation.shutdown()
+                StudioPreloads.requestRefresh()
+                runtime.shutdown()
+                MayDMZAnimationCompat.clearCache()
+            }
+            "MayDMZParticle", "MayDVZParticle" -> {
+                editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
+                StudioPublishPreparation.shutdown()
+                StudioPreloads.requestRefresh()
+                runtime.shutdown()
+                MayDMZParticleCompat.clearCache()
+            }
+            "MayDMZKiControl", "MayDVZKiControl", "MayDMZSkill", "MayDVZSkill" -> {
+                editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
+                MayDvzApiBridge.clearCache()
+            }
+            "MayDVZSuite" -> {
+                editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
+                StudioPublishPreparation.shutdown()
+                StudioPreloads.requestRefresh()
+                runtime.shutdown()
+                MayDMZAnimationCompat.clearCache()
+                MayDMZParticleCompat.clearCache()
+                MayDvzApiBridge.clearCache()
+            }
         }
     }
 }

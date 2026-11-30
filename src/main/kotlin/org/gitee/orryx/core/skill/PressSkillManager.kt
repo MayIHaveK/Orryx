@@ -22,6 +22,32 @@ object PressSkillManager {
 
     internal val pressTaskMap = ConcurrentHashMap<UUID, Tuple2<String, PipeTask>>()
 
+    @JvmStatic
+    fun hasActivePressTask(playerId: UUID): Boolean = pressTaskMap.containsKey(playerId)
+
+    @JvmStatic
+    fun getActivePressSkillKey(playerId: UUID): String? = pressTaskMap[playerId]?.first
+
+    @JvmStatic
+    @JvmOverloads
+    fun completePressTask(playerId: UUID, expectedSkillKey: String? = null): Boolean {
+        val pair = pressTaskMap[playerId] ?: return false
+        if (expectedSkillKey != null && pair.first != expectedSkillKey) return false
+        if (!pressTaskMap.remove(playerId, pair)) return false
+        pair.second.complete()
+        return true
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun cancelPressTask(playerId: UUID, expectedSkillKey: String? = null): Boolean {
+        val pair = pressTaskMap[playerId] ?: return false
+        if (expectedSkillKey != null && pair.first != expectedSkillKey) return false
+        if (!pressTaskMap.remove(playerId, pair)) return false
+        pair.second.broke()
+        return true
+    }
+
     internal fun register(playerId: UUID, skillKey: String, task: PipeTask): Boolean {
         return pressTaskMap.putIfAbsent(playerId, Tuple2(skillKey, task)) == null
     }

@@ -95,7 +95,9 @@ object StateManager {
             throwable.printStackTrace()
             return
         }
-        globalState = loaded.toMap()
+        synchronized(this) {
+            globalState = loaded.toMap()
+        }
         consoleMessage("&e┣&7GlobalState loaded &e${globalState.size} &a√")
     }
 
@@ -482,6 +484,14 @@ object StateManager {
 
     fun statusDataList(): List<PlayerData> {
         return playerDataMap.values.toList()
+    }
+
+    internal fun registerSkillState(skill: ICastSkill) {
+        synchronized(this) {
+            val updated = LinkedHashMap(globalState)
+            updated[skill.key] = SkillState(skill)
+            globalState = updated.toMap()
+        }
     }
 
     fun getGlobalState(key: String): IActionState? {
