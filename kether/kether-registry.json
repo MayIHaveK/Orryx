@@ -5,11 +5,11 @@
     "plugin": {
         "id": "Orryx",
         "version": "2.56.0",
-        "commit": "6d29a0ed32d8e06f41039fab99755e7bd3be14c9"
+        "commit": "bafe64ffba64122b9ed23d1fdb283cb570f5226e"
     },
     "pluginId": "Orryx",
     "pluginVersion": "2.56.0",
-    "commit": "6d29a0ed32d8e06f41039fab99755e7bd3be14c9",
+    "commit": "bafe64ffba64122b9ed23d1fdb283cb570f5226e",
     "namespaces": [
         "kether",
         "nodens",
