@@ -28,8 +28,8 @@ public final class StudioAnimationCursor {
         }
     }
     private static Binding binding() throws ReflectiveOperationException {
-        org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("MayDMZAnimation");
-        if (plugin == null || !plugin.isEnabled()) {
+        org.bukkit.plugin.Plugin plugin = resolveProviderPlugin();
+        if (plugin == null) {
             if (cached != null) clearCache();
             throw new IllegalStateException("MayDMZAnimation unavailable");
         }
@@ -43,6 +43,14 @@ public final class StudioAnimationCursor {
             }
             return b;
         }
+    }
+    private static org.bukkit.plugin.Plugin resolveProviderPlugin() {
+        org.bukkit.plugin.PluginManager pm = Bukkit.getPluginManager();
+        for (String name : new String[]{"MayDMZAnimation", "MayDVZAnimation", "MayDVZSuite"}) {
+            org.bukkit.plugin.Plugin plugin = pm.getPlugin(name);
+            if (plugin != null && plugin.isEnabled()) return plugin;
+        }
+        return null;
     }
     private static final class Binding {
         final org.bukkit.plugin.Plugin plugin; final Method provider, sample, state, start, duration, elapsed;

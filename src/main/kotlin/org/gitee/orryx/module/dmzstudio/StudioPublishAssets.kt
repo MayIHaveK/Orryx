@@ -29,8 +29,12 @@ internal object StudioPublishAssets {
         require(animations.keys.all { key -> roots.any { it.kind == StudioTrackKind.ANIMATION && it.asset == key } })
         val mapping = mutableMapOf<Pair<StudioTrackKind,String>,String>(); val bundles = mutableListOf<Bundle>(); val rows = mutableListOf<JsonElement>()
         for (track in roots) {
-            val owner = if (track.kind == StudioTrackKind.EFFECT) "MayDMZParticle" else "MayDMZAnimation"
-            val plugin = requireNotNull(providers[owner]) { "需要启用 $owner" }
+            val candidates = if (track.kind == StudioTrackKind.EFFECT)
+                listOf("MayDMZParticle", "MayDVZParticle", "MayDVZSuite")
+            else
+                listOf("MayDMZAnimation", "MayDVZAnimation", "MayDVZSuite")
+            val owner = candidates.first()
+            val plugin = requireNotNull(candidates.firstNotNullOfOrNull(providers::get)) { "需要启用 $owner" }
             val local = if (track.kind == StudioTrackKind.EFFECT) effects[track.asset] else animations[track.asset]
             var policy = ""
             if (local != null) {
@@ -122,15 +126,16 @@ internal object StudioPublishAssets {
     fun install(bundles: List<Bundle>): List<Path> {
         val created=mutableListOf<Path>()
         try {
-            for(bundle in bundles.distinctBy { it.plugin.name to it.namespace }) {
-                val root=bundle.plugin.dataFolder.toPath().resolve(bundle.folder).toAbsolutePath().normalize()
+            for(bundle in bundles.distinctBy { Triple(it.plugin.name, it.folder, it.namespace) }) {
+                val base=moduleBaseDir(bundle.plugin,bundle.folder)
+                val root=base.resolve(bundle.folder).toAbsolutePath().normalize()
                 require(Files.isDirectory(root) && !Files.isSymbolicLink(root))
                 val target=root.resolve(bundle.namespace);require(!Files.isSymbolicLink(target))
                 if(Files.exists(target)) {
                     for((key,bytes) in bundle.files) { val file=target.resolve(key);require(!Files.isSymbolicLink(file) && Files.isRegularFile(file) && Files.readAllBytes(file).contentEquals(bytes)) { "资源版本目录已被外部修改" } }
                     continue
                 }
-                val stage=Files.createTempDirectory(bundle.plugin.dataFolder.toPath(),".studio-stage-")
+                val stage=Files.createTempDirectory(base,".studio-stage-")
                 try {
                     for((key,bytes) in bundle.files) { val file=stage.resolve(key);Files.createDirectories(file.parent);Files.write(file,bytes) }
                     Files.move(stage,target,StandardCopyOption.ATOMIC_MOVE);created.add(target)
@@ -138,6 +143,21 @@ internal object StudioPublishAssets {
             }
             return created
         } catch (failure: Exception) { created.asReversed().forEach(::removeOwned);throw failure }
+    }
+    private fun moduleBaseDir(plugin: Plugin, folder: String): Path {
+        val base=plugin.dataFolder.toPath()
+        if(plugin.name=="MayDVZSuite") {
+            val moduleName=when(folder) {
+                "animations" -> "MayDVZAnimation"
+                "particles" -> "MayDVZParticle"
+                else -> null
+            }
+            if(moduleName!=null) {
+                val moduleDir=base.resolve("modules").resolve(moduleName)
+                if(Files.isDirectory(moduleDir.resolve(folder))) return moduleDir
+            }
+        }
+        return base
     }
     fun removeOwned(path: Path) { require(!Files.isSymbolicLink(path));Files.walk(path).use { it.sorted(Comparator.reverseOrder()).forEach { entry -> Files.delete(entry) } } }
     private fun bounded(text: String) {

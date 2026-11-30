@@ -18,13 +18,13 @@ object MayDMZParticleCompat {
     private val guarded by unsafeLazy {
         val fallback: Bridge = UnavailableBridge
         CompatGuard.degradePerProvider("MayDMZParticle", ApiBridge, fallback) {
-            Bukkit.getPluginManager().getPlugin(MayDMZParticlePlugin.name)?.takeIf { it.isEnabled }
+            MayDMZParticlePlugin.enabledPlugin()
         }
     }
 
     @SubscribeEvent(priority = EventPriority.MONITOR)
     private fun onPluginDisable(event: PluginDisableEvent) {
-        if (event.plugin.name == MayDMZParticlePlugin.name) {
+        if (MayDMZParticlePlugin.matches(event.plugin.name)) {
             clearCache()
         }
     }

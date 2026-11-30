@@ -98,7 +98,7 @@ internal object StudioPublishing {
             "publish_check" -> {
                 require(current.plan==null && !current.committing)
                 val bytes=upload.finish(player.uniqueId)
-                val providers=listOf("MayDMZParticle","MayDMZAnimation").mapNotNull { name -> Bukkit.getPluginManager().getPlugin(name)?.takeIf { it.isEnabled }?.let { name to it } }.toMap()
+                val providers=listOf("MayDMZParticle","MayDVZParticle","MayDMZAnimation","MayDVZAnimation","MayDVZSuite").mapNotNull { name -> Bukkit.getPluginManager().getPlugin(name)?.takeIf { it.isEnabled }?.let { name to it } }.toMap()
                 val known=mapOf(StudioTrackKind.EFFECT to MayDMZParticleCompat.effectIds().toSet(),StudioTrackKind.ANIMATION to MayDMZAnimationCompat.animationIds().toSet())
                 current.committing=true // Prevent duplicate finish while the worker is preparing.
                 reply(buildJsonObject { put("stage","checking") })

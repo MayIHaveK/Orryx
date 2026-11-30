@@ -17,13 +17,13 @@ object MayDMZAnimationCompat {
     private val guarded by unsafeLazy {
         val fallback: Bridge = UnavailableBridge
         CompatGuard.degradePerProvider("MayDMZAnimation", ApiBridge, fallback) {
-            Bukkit.getPluginManager().getPlugin(MayDMZAnimationPlugin.name)?.takeIf { it.isEnabled }
+            MayDMZAnimationPlugin.enabledPlugin()
         }
     }
 
     @SubscribeEvent(priority = EventPriority.MONITOR)
     private fun onPluginDisable(event: PluginDisableEvent) {
-        if (event.plugin.name == MayDMZAnimationPlugin.name) {
+        if (MayDMZAnimationPlugin.matches(event.plugin.name)) {
             clearCache()
         }
     }

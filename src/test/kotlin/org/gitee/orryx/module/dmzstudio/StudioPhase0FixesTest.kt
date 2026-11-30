@@ -239,11 +239,49 @@ class StudioPhase0FixesTest {
         MayDMZParticleCompat.clearCache()
     }
 
+    @Test
+    fun `StudioPublishAssets resolves MayDVZSuite and installs into Suite module directory`(@org.junit.jupiter.api.io.TempDir root: java.nio.file.Path) {
+        val animationId = "suite.combo"
+        val animDir = root.resolve("modules/MayDVZAnimation/animations")
+        java.nio.file.Files.createDirectories(animDir)
+        val suitePlugin: Plugin = AnimationStudioStubPlugin(emptyMap(), pluginName = "MayDVZSuite", folder = root.toFile())
+        val project = StudioProject(
+            id = "suite_skill",
+            title = "Suite",
+            tracks = listOf(StudioTrack(id = "a1", kind = StudioTrackKind.ANIMATION, asset = animationId, start = 0, duration = 20)),
+        )
+        val payload = buildJsonObject {
+            put("version", 1)
+            put("document", StudioProject.json.parseToJsonElement(StudioProject.encode(project)))
+            putJsonObject("animations") {
+                putJsonObject(animationId) {
+                    put("animation_length", 1.0)
+                    putJsonObject("bones") {}
+                }
+            }
+            put("revision", "rev1")
+            put("published", "new")
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        val prepared = StudioPublishAssets.prepare(
+            raw = payload,
+            id = "suite_skill",
+            providers = mapOf("MayDVZSuite" to suitePlugin),
+            known = emptyMap(),
+        )
+        val created = StudioPublishAssets.install(prepared.bundles)
+        assertEquals(1, created.size)
+        assertTrue(created.single().startsWith(animDir), "Expected install under modules/MayDVZAnimation/animations, got ${created.single()}")
+        assertTrue(java.nio.file.Files.isRegularFile(created.single().resolve("clip.animation.json")))
+    }
+
     private class AnimationStudioStubPlugin(
         private val sources: Map<String, ByteArray>,
-    ) : PluginBase() {
+        private val pluginName: String = "MayDMZAnimation",
+        private val folder: java.io.File? = null,
+    ) : Plugin {
         private val delegate = mockk<Plugin>(relaxed = true) {
-            every { name } returns "MayDMZAnimation"
+            every { name } returns pluginName
             every { isEnabled } returns true
         }
 
@@ -253,7 +291,8 @@ class StudioPhase0FixesTest {
         @Suppress("unused")
         fun studioAnimationSource(id: String): ByteArray? = sources[id]
 
-        override fun getDataFolder() = delegate.dataFolder
+        override fun getName() = pluginName
+        override fun getDataFolder() = folder ?: delegate.dataFolder
         override fun getDescription() = delegate.description
         override fun getConfig() = delegate.config
         override fun getResource(filename: String) = delegate.getResource(filename)

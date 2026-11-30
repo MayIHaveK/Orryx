@@ -6,21 +6,42 @@ import org.gitee.orryx.compat.dungeonplus.DungeonPlusTeamHook
 import taboolib.common.platform.function.console
 import taboolib.module.lang.sendLang
 
-class Plugin(val name: String, val extensionFunction: () -> Unit = {}) {
+class Plugin(
+    val name: String,
+    val aliases: List<String> = emptyList(),
+    val extensionFunction: () -> Unit = {},
+) {
 
-    val isLoaded
-        get() = Bukkit.getPluginManager().getPlugin(name) != null
+    fun matches(pluginName: String): Boolean =
+        pluginName == name || aliases.any { it == pluginName }
 
-    val isEnabled
-        get() = Bukkit.getPluginManager().isPluginEnabled(name)
+    fun enabledPlugin(): org.bukkit.plugin.Plugin? {
+        val manager = Bukkit.getPluginManager()
+        manager.getPlugin(name)?.takeIf { it.isEnabled }?.let { return it }
+        for (alias in aliases) {
+            manager.getPlugin(alias)?.takeIf { it.isEnabled }?.let { return it }
+        }
+        return null
+    }
+
+    val isLoaded: Boolean
+        get() {
+            val manager = Bukkit.getPluginManager()
+            return manager.getPlugin(name) != null || aliases.any { manager.getPlugin(it) != null }
+        }
+
+    val isEnabled: Boolean
+        get() = enabledPlugin() != null
 
     fun load() {
-        if (isEnabled) {
+        val active = enabledPlugin()
+        if (active != null) {
             val loaded = CompatGuard.linkageFallback(name, { false }) {
                 extensionFunction()
                 true
             }
-            console().sendLang(if (loaded) "hook-true" else "hook-false", name)
+            val displayName = if (active.name == name) name else "$name(${active.name})"
+            console().sendLang(if (loaded) "hook-true" else "hook-false", displayName)
         } else {
             console().sendLang("hook-false", name)
         }
@@ -65,6 +86,6 @@ val CloudPickPlugin = Plugin("CloudPick")
 
 val CraneAttributePlugin = Plugin("CraneAttribute")
 
-val MayDMZAnimationPlugin = Plugin("MayDMZAnimation")
+val MayDMZAnimationPlugin = Plugin("MayDMZAnimation", listOf("MayDVZAnimation", "MayDVZSuite"))
 
-val MayDMZParticlePlugin = Plugin("MayDMZParticle")
+val MayDMZParticlePlugin = Plugin("MayDMZParticle", listOf("MayDVZParticle", "MayDVZSuite"))
