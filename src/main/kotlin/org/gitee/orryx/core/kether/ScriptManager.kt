@@ -1,6 +1,7 @@
 package org.gitee.orryx.core.kether
 
 import com.github.benmanes.caffeine.cache.Caffeine
+import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerQuitEvent
 import org.gitee.orryx.api.OrryxAPI.Companion.ketherScriptLoader
 import org.gitee.orryx.core.kether.parameter.IParameter
@@ -56,6 +57,35 @@ object ScriptManager {
     fun terminateAllStation() {
         runningStationScriptsMap.forEach {
             it.value.terminateAll()
+        }
+    }
+
+    internal fun getOrCreateSkillSpace(player: Player): PlayerRunningSpace? {
+        if (!player.isOnline) return null
+        val space = runningSkillScriptsMap.getOrPut(player.uniqueId) { PlayerRunningSpace(player) }
+        if (!player.isOnline) {
+            removeSpaceIfEmpty(player.uniqueId, space)
+            return null
+        }
+        return space
+    }
+
+    internal fun getOrCreateStationSpace(player: Player): PlayerRunningSpace? {
+        if (!player.isOnline) return null
+        val space = runningStationScriptsMap.getOrPut(player.uniqueId) { PlayerRunningSpace(player) }
+        if (!player.isOnline) {
+            removeSpaceIfEmpty(player.uniqueId, space)
+            return null
+        }
+        return space
+    }
+
+    internal fun removeSpaceIfEmpty(uuid: UUID, space: PlayerRunningSpace) {
+        runningSkillScriptsMap.computeIfPresent(uuid) { _, current ->
+            if (current === space && current.isEmpty()) null else current
+        }
+        runningStationScriptsMap.computeIfPresent(uuid) { _, current ->
+            if (current === space && current.isEmpty()) null else current
         }
     }
 

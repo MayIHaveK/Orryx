@@ -52,7 +52,9 @@ object JavaScriptRuntime {
 
     private val mainFunctionPattern = Regex("(?m)^\\s*function\\s+main\\s*\\(")
     private val generation = AtomicLong(0L)
-    private val states = ThreadLocal<EngineState>()
+    private val states: Cache<Thread, EngineState> = Caffeine.newBuilder()
+        .weakKeys()
+        .build()
 
     fun validate(script: JavaScriptCompiledScript) {
         compiled(state(), script)
@@ -91,14 +93,29 @@ object JavaScriptRuntime {
 
     fun reset() {
         generation.incrementAndGet()
-        states.remove()
+        val previous = states.asMap().values.toList()
+        states.invalidateAll()
+        states.cleanUp()
+        previous.forEach { state ->
+            state.compiled.invalidateAll()
+            state.modules.invalidateAll()
+        }
     }
 
     private fun state(): EngineState {
+        val thread = Thread.currentThread()
         val currentGeneration = generation.get()
-        val current = states.get()
+        val current = states.getIfPresent(thread)
         if (current != null && current.generation == currentGeneration) return current
-        return EngineState(currentGeneration, JavaScriptEnvironment.requireEngine()).also(states::set)
+        current?.let {
+            it.compiled.invalidateAll()
+            it.modules.invalidateAll()
+        }
+        val created = EngineState(currentGeneration, JavaScriptEnvironment.requireEngine())
+        if (generation.get() == currentGeneration) {
+            states.put(thread, created)
+        }
+        return created
     }
 
     private fun createBaseBindings(

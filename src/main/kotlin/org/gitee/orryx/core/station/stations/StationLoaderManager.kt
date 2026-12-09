@@ -6,7 +6,6 @@ import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
 import org.gitee.orryx.api.OrryxAPI.Companion.pluginScope
 import org.gitee.orryx.core.common.timer.StationTimer
-import org.gitee.orryx.core.kether.PlayerRunningSpace
 import org.gitee.orryx.core.kether.ScriptManager
 import org.gitee.orryx.core.kether.parameter.StationParameter
 import org.gitee.orryx.core.reload.Reload
@@ -117,9 +116,7 @@ object StationLoaderManager {
     private fun <E> IStationTrigger<E>.startStation(sender: ProxyCommandSender, station: IStation, map: Map<String, Any?>, event: E, parameter: StationParameter<E>) {
         val player = sender.castSafely<Player>()
         fun run() {
-            val playerRunningSpace = player?.let {
-                ScriptManager.runningStationScriptsMap.getOrPut(it.uniqueId) { PlayerRunningSpace(it) }
-            }
+            val playerRunningSpace = player?.let(ScriptManager::getOrCreateStationSpace)
             val script = station.orryxCompiledScript ?: error("请修复中转站${station.key}的脚本配置")
             if (script is KetherCompiledScript) {
                 lateinit var context: ScriptContext
@@ -139,7 +136,11 @@ object StationLoaderManager {
                         if (failure == null) failure = throwable else if (failure !== throwable) failure?.addSuppressed(throwable)
                     } finally {
                         try {
-                            playerRunningSpace?.release(context, station.key)
+                            if (playerRunningSpace != null) {
+                                playerRunningSpace.release(context, station.key)
+                            } else {
+                                ScriptManager.cleanUp(context)
+                            }
                         } catch (throwable: Throwable) {
                             if (failure == null) failure = throwable else if (failure !== throwable) failure?.addSuppressed(throwable)
                         }
@@ -151,7 +152,11 @@ object StationLoaderManager {
                 val execution = OrryxScriptRuntime.execute(script, ScriptInvocation(sender, parameter, variables, event))
                 playerRunningSpace?.invoke(execution, station.key)
                 execution.future.whenComplete { _, throwable ->
-                    playerRunningSpace?.release(execution, station.key)
+                    if (playerRunningSpace != null) {
+                        playerRunningSpace.release(execution, station.key)
+                    } else {
+                        runCatching { execution.close() }.onFailure(Throwable::printStackTrace)
+                    }
                     throwable?.printStackTrace()
                 }
             }

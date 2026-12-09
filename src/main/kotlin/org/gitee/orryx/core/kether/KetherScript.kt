@@ -59,17 +59,21 @@ class KetherScript(val skill: String, override val script: Script): IKetherScrip
         val job = pluginScope.launch {
             try {
                 debug { "run skill: $scriptKey action map: $map" }
-                val playerRunningSpace = ScriptManager.runningSkillScriptsMap.getOrPut(skillParameter.player.uniqueId) {
-                    PlayerRunningSpace(skillParameter.player)
-                }
+                val playerRunningSpace = ScriptManager.getOrCreateSkillSpace(skillParameter.player)
                 var context: ScriptContext? = null
                 val execution = ScriptManager.runScript(adaptPlayer(skillParameter.player), skillParameter, targetScript) {
-                    playerRunningSpace.invoke(this, scriptKey)
+                    playerRunningSpace?.invoke(this, scriptKey)
                     map?.let { extend(it) }
                     context = this
                 }
                 execution.whenComplete { value, throwable ->
-                    context?.let { playerRunningSpace.release(it, scriptKey) }
+                    context?.let { ctx ->
+                        if (playerRunningSpace != null) {
+                            playerRunningSpace.release(ctx, scriptKey)
+                        } else {
+                            ScriptManager.cleanUp(ctx)
+                        }
+                    }
                     if (throwable == null) {
                         result.complete(value)
                     } else {

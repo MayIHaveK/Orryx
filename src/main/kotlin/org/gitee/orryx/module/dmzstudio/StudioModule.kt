@@ -61,18 +61,27 @@ object StudioModule : PluginMessageListener {
     }
     @Awake(LifeCycle.DISABLE)
     private fun disable() {
-        editors.keys.toList().forEach { Bukkit.getPlayer(it)?.let { p -> close(p) } }
-        StudioPreloads.disable()
-        StudioPublishing.shutdown()
-        runtime.shutdown(); StudioRanges.clear(); timer?.cancel(); timer = null; editors.clear(); enabled = false
-        MayDMZAnimationCompat.clearCache()
-        MayDMZParticleCompat.clearCache()
-        StudioDamageBridge.clearCache()
-        DmzPartyBridge.clearCache()
-        MayDvzApiBridge.clearCache()
+        enabled = false
+        editors.keys.toList().forEach { id ->
+            runCatching { Bukkit.getPlayer(id)?.let { p -> close(p) } }
+        }
+        runCatching { StudioPreloads.disable() }
+        runCatching { StudioPublishing.shutdown() }
+        runCatching { runtime.shutdown() }
+        runCatching { StudioRanges.clear() }
+        runCatching { timer?.cancel() }
+        timer = null
+        editors.clear()
+        runCatching { MayDMZAnimationCompat.clearCache() }
+        runCatching { MayDMZParticleCompat.clearCache() }
+        runCatching { StudioDamageBridge.clearCache() }
+        runCatching { DmzPartyBridge.clearCache() }
+        runCatching { MayDvzApiBridge.clearCache() }
         CHANNELS.forEach {
-            Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, it, this)
-            Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, it)
+            runCatching {
+                Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, it, this)
+                Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, it)
+            }
         }
     }
     fun available() = enabled && (MayDMZAnimationCompat.available() || MayDMZParticleCompat.available())
@@ -108,6 +117,7 @@ object StudioModule : PluginMessageListener {
         }
     }
     private fun send(player: Player, editor: Editor, op: String, body: JsonObjectBuilder.() -> Unit = {}) {
+        if (!plugin.isEnabled || !player.isOnline) return
         val channel = resolveChannel(player) ?: return
         val json = buildJsonObject { put("v", 1); put("op", op); put("session", editor.token); put("seq", editor.seq); body() }
         val bytes = json.toString().toByteArray(Charsets.UTF_8)
@@ -212,7 +222,7 @@ object StudioModule : PluginMessageListener {
         StudioKiMaterials.close(player,editor.token);StudioSkillSlots.close(player,editor.token)
         StudioPublishing.cancel(player.uniqueId)
         stopPreview(editor)
-        if (player.isOnline) send(player, editor, "close")
+        if (player.isOnline && plugin.isEnabled) runCatching { send(player, editor, "close") }
     }
     private fun wake() {
         if (timer != null) return

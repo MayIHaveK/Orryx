@@ -31,9 +31,16 @@ internal object StudioRanges {
     fun supported(player: Player) = clients[player.uniqueId]?.accepted == true
     fun remove(player: Player) { clients.remove(player.uniqueId) }
     fun clear() {
-        clients.keys.toList().mapNotNull(Bukkit::getPlayer).forEach { player -> packet(player, "range_clear") {} }
-        clients.clear()
-        live.clear()
+        try {
+            if (BukkitPlugin.getInstance().isEnabled) {
+                clients.keys.toList().mapNotNull(Bukkit::getPlayer).forEach { player ->
+                    runCatching { packet(player, "range_clear") {} }
+                }
+            }
+        } finally {
+            clients.clear()
+            live.clear()
+        }
     }
     private const val HOSTILE_CACHE_TTL_TICKS = 15L
 
@@ -106,20 +113,24 @@ internal object StudioRanges {
         fun close() { if (closed) return; closed = true; live.remove(id); viewers.mapNotNull(Bukkit::getPlayer).forEach(::stopFor); viewers.clear(); dangers.clear(); hostileCache.clear() }
     }
     private fun sendRange(player: Player, sharedBodySuffix: ByteArray) {
+        val plugin = BukkitPlugin.getInstance()
+        if (!plugin.isEnabled || !player.isOnline) return
         val capability = clients[player.uniqueId]?.takeIf { it.accepted } ?: return
         val channel = StudioModule.resolveChannel(player) ?: return
         val prefix = "{\"v\":1,\"op\":\"range\",\"nonce\":\"${capability.nonce}\",\"rev\":${++sequence}".toByteArray(Charsets.UTF_8)
         val payload = ByteArray(prefix.size + sharedBodySuffix.size)
         System.arraycopy(prefix, 0, payload, 0, prefix.size)
         System.arraycopy(sharedBodySuffix, 0, payload, prefix.size, sharedBodySuffix.size)
-        player.sendPluginMessage(BukkitPlugin.getInstance(), channel, payload)
+        player.sendPluginMessage(plugin, channel, payload)
     }
     private fun packet(player: Player, op: String, body: JsonObjectBuilder.() -> Unit) {
         val capability = clients[player.uniqueId]?.takeIf { it.accepted } ?: return
         send(player, buildJsonObject { put("v", 1); put("op", op); put("nonce", capability.nonce); put("rev", ++sequence); body() })
     }
     private fun send(player: Player, payload: JsonObject) {
+        val plugin = BukkitPlugin.getInstance()
+        if (!plugin.isEnabled || !player.isOnline) return
         val channel = StudioModule.resolveChannel(player) ?: return
-        player.sendPluginMessage(BukkitPlugin.getInstance(), channel, payload.toString().toByteArray(Charsets.UTF_8))
+        player.sendPluginMessage(plugin, channel, payload.toString().toByteArray(Charsets.UTF_8))
     }
 }

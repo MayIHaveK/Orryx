@@ -50,7 +50,9 @@ object DragonCoreActions {
     @SubscribeEvent
     private fun quit(e: PlayerQuitEvent) {
         armourersMap.remove(e.player.uniqueId)
-        effectMap.remove(e.player.uniqueId)
+        effectMap.remove(e.player.uniqueId)?.toList()?.forEach { modelEffect ->
+            modelEffect.cancelAndRemove()
+        }
     }
 
     @KetherParser(["dragoncore", "dragon"], namespace = ORRYX_NAMESPACE, shared = true)
@@ -1037,7 +1039,10 @@ object DragonCoreActions {
                                         effectMap[modelEffect0.owner]?.removeIf { modelEffect1 ->
                                             modelEffect0 == modelEffect1
                                         }
-                                        modelEffect0.entity.entity.remove()
+                                        if (effectMap[modelEffect0.owner]?.isEmpty() == true) {
+                                            effectMap.remove(modelEffect0.owner)
+                                        }
+                                        modelEffect0.cancelAndRemove()
                                     }
                                 }
                                 future.complete(Container(it.mapTo(linkedSetOf()) { modelEffect -> modelEffect.entity }))
@@ -1072,6 +1077,13 @@ object DragonCoreActions {
 
     class ModelEffect(val owner: UUID, val entity: ITargetEntity<EntityInstance>) {
         lateinit var simpleTimeoutTask: SimpleTimeoutTask
+
+        internal fun cancelAndRemove() {
+            if (::simpleTimeoutTask.isInitialized) {
+                SimpleTimeoutTask.cancel(simpleTimeoutTask, false)
+            }
+            runCatching { entity.entity.remove() }
+        }
     }
 
     private fun sendModelEffect(entity: IEntity, key: String, model: String, timeout: Long): ModelEffect {

@@ -143,7 +143,8 @@ object StateManager {
     @Ghost
     @SubscribeEvent
     private fun join(e: EntityJoinWorldEvent) {
-        val joiner = Bukkit.getPlayer(e.entityUUID) ?: return
+        if (!e.player.isOnline) return
+        val joiner = Bukkit.getPlayer(e.entityUUID)?.takeIf { it.isOnline } ?: return
         val joinerData = joiner.statusData()
         val data = e.player.statusData()
         data.cacheJoiner.add(joiner.uniqueId)
@@ -156,11 +157,11 @@ object StateManager {
     @SubscribeEvent
     private fun leave(e: EntityLeaveWorldEvent) {
         val leaver = Bukkit.getPlayer(e.entityUUID) ?: return
-        val data = e.player.statusData()
+        val data = playerDataMap[e.player.uniqueId] ?: return
         data.cacheJoiner.remove(leaver.uniqueId)
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(EventPriority.MONITOR)
     private fun quit(e: PlayerQuitEvent) {
         playerDataMap.remove(e.player.uniqueId)?.nowRunningState?.stop()
         statusCheckGeneration.remove(e.player.uniqueId)
@@ -181,6 +182,7 @@ object StateManager {
      * @param key 按键
      */
     private fun handleKeyPress(player: Player, key: String) {
+        if (!player.isOnline) return
         // 节流检查：限制同一玩家同一按键的处理频率
         val throttleKey = "${player.uniqueId}_$key"
         val now = System.currentTimeMillis()
@@ -190,8 +192,7 @@ object StateManager {
 
         val data = playerDataMap[player.uniqueId]
         if (data == null) {
-            playerDataMap.getOrPut(player.uniqueId) { PlayerData(player) }
-                .updateMoveState(key)
+            player.statusData().updateMoveState(key)
             return
         }
 
@@ -235,8 +236,8 @@ object StateManager {
     @Ghost
     @SubscribeEvent
     private fun release(e: KeyReleaseEvent) {
-        if (e.isCancelled) return
-        val data = playerDataMap.getOrPut(e.player.uniqueId) { PlayerData(e.player) }
+        if (e.isCancelled || !e.player.isOnline) return
+        val data = playerDataMap[e.player.uniqueId] ?: return
         val running = data.nowRunningState as? PressGeneralAttackState.Running ?: return
 
         e.player.keySetting {
@@ -249,8 +250,8 @@ object StateManager {
     @Ghost
     @SubscribeEvent
     private fun release(e: GermKeyUpEvent) {
-        if (e.isCancelled) return
-        val data = playerDataMap.getOrPut(e.player.uniqueId) { PlayerData(e.player) }
+        if (e.isCancelled || !e.player.isOnline) return
+        val data = playerDataMap[e.player.uniqueId] ?: return
         val running = data.nowRunningState as? PressGeneralAttackState.Running ?: return
 
         e.player.keySetting {
@@ -278,7 +279,8 @@ object StateManager {
     }
 
     private fun handleArcartXKeyRelease(player: Player, keyName: String) {
-        val data = playerDataMap.getOrPut(player.uniqueId) { PlayerData(player) }
+        if (!player.isOnline) return
+        val data = playerDataMap[player.uniqueId] ?: return
         val running = data.nowRunningState as? PressGeneralAttackState.Running ?: return
 
         player.keySetting {
@@ -323,7 +325,8 @@ object StateManager {
     @Ghost
     @SubscribeEvent
     private fun join(e: ClientEntityJoinEvent) {
-        val joiner = Bukkit.getPlayer(e.entityUUID) ?: return
+        if (!e.player.isOnline) return
+        val joiner = Bukkit.getPlayer(e.entityUUID)?.takeIf { it.isOnline } ?: return
         val joinerData = joiner.statusData()
         val data = e.player.statusData()
         data.cacheJoiner.add(joiner.uniqueId)
@@ -337,7 +340,7 @@ object StateManager {
     @SubscribeEvent
     private fun leave(e: ClientEntityLeaveEvent) {
         val leaver = Bukkit.getPlayer(e.entityUUID) ?: return
-        val data = e.player.statusData()
+        val data = playerDataMap[e.player.uniqueId] ?: return
         data.cacheJoiner.remove(leaver.uniqueId)
     }
 
@@ -360,7 +363,7 @@ object StateManager {
 
     @SubscribeEvent
     private fun handle(e: PlayerItemHeldEvent) {
-        val data = e.player.statusData()
+        val data = playerDataMap[e.player.uniqueId] ?: return
         val status = data.status as? Status ?: return
         if (status.options.cancelHeldEventWhenPlaying && data.nowRunningState?.stop == false) {
             e.isCancelled = true
@@ -370,7 +373,7 @@ object StateManager {
     @Ghost
     @SubscribeEvent
     private fun updateArmourers(e: PlayerSkinUpdateEvent) {
-        val status = e.player.statusData().status as? Status ?: return
+        val status = playerDataMap[e.player.uniqueId]?.status as? Status ?: return
         val set = (status.options.getArmourers(e.player) + e.skinList).toSet()
         e.skinList.clear()
         e.skinList.addAll(set)
@@ -379,13 +382,14 @@ object StateManager {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     private fun damage(e: EntityDamageByEntityEvent) {
         val player = e.damager as? Player ?: return
-        val status = player.statusData().status as? Status ?: return
+        val status = playerDataMap[player.uniqueId]?.status as? Status ?: return
         if (status.options.cancelBukkitAttack && (e.cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK || e.cause == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK)) {
             e.isCancelled = true
         }
     }
 
     internal fun setPlayHand(player: Player, animation: String, tick: Long, speed: Float = 1.0f) {
+        if (!player.isOnline) return
         val players = player.statusData().cacheJoiner.mapNotNull { Bukkit.getPlayer(it) }
         playerInvisibleHandTaskMap[player.uniqueId]?.let { SimpleTimeoutTask.cancel(it, false) }
         playerInvisibleHandTaskMap[player.uniqueId] = SimpleTimeoutTask.createSimpleTask(tick) {
@@ -401,8 +405,8 @@ object StateManager {
     }
 
     internal fun cancelInvisibleHand(player: Player) {
-        val players = player.statusData().cacheJoiner.mapNotNull { Bukkit.getPlayer(it) }
-        playerInvisibleHandTaskMap[player.uniqueId]?.let { SimpleTimeoutTask.cancel(it, false) }
+        val players = playerDataMap[player.uniqueId]?.cacheJoiner?.mapNotNull { Bukkit.getPlayer(it) } ?: emptyList()
+        playerInvisibleHandTaskMap.remove(player.uniqueId)?.let { SimpleTimeoutTask.cancel(it, false) }
         DragonCoreCustomPacketSender.setEntityModelItemAnimation(player, player.uniqueId, "idle", 1.0f)
         players.forEach { target ->
             DragonCoreCustomPacketSender.setEntityModelItemAnimation(target, player.uniqueId, "idle", 1.0f)
@@ -410,7 +414,8 @@ object StateManager {
     }
 
     fun autoCheckStatus(player: Player): CompletableFuture<Status?> {
-        val data = playerDataMap.getOrPut(player.uniqueId) { PlayerData(player) }
+        if (!player.isOnline) return CompletableFuture.completedFuture(null)
+        val data = player.statusData()
         val future = CompletableFuture<Status?>()
         val generation = statusCheckGeneration.computeIfAbsent(player.uniqueId) { AtomicLong() }.incrementAndGet()
         val ordered = statusMap.values.sortedWith(compareByDescending<Status> { it.options.priority }.thenBy { it.key })
@@ -426,7 +431,7 @@ object StateManager {
         }
         CompletableFuture.allOf(*checks.toTypedArray()).whenComplete { _, _ ->
             ensureSync {
-                if (statusCheckGeneration[player.uniqueId]?.get() != generation || !player.isOnline) {
+                if (statusCheckGeneration[player.uniqueId]?.get() != generation || !player.isOnline || playerDataMap[player.uniqueId] !== data) {
                     null
                 } else {
                     val selected = ordered.indices.firstOrNull { checks[it].getNow(false) }?.let(ordered::get)
@@ -439,7 +444,8 @@ object StateManager {
     }
 
     fun callNext(player: Player): CompletableFuture<IRunningState?> {
-        val data = playerDataMap.getOrPut(player.uniqueId) { PlayerData(player) }
+        if (!player.isOnline) return CompletableFuture.completedFuture(null)
+        val data = player.statusData()
         return player.keySetting { it }.thenCompose { setting ->
             fun fallback(): CompletableFuture<IRunningState?> {
                 val input = if (KeyRegisterManager.getKeyRegister(player.uniqueId)?.isKeyPress(setting.generalAttackKey) == true) {
@@ -479,7 +485,14 @@ object StateManager {
     }
 
     fun Player.statusData(): PlayerData {
-        return playerDataMap.getOrPut(uniqueId) { PlayerData(this) }
+        if (!isOnline) {
+            return playerDataMap[uniqueId] ?: PlayerData(this)
+        }
+        val data = playerDataMap.getOrPut(uniqueId) { PlayerData(this) }
+        if (!isOnline) {
+            playerDataMap.remove(uniqueId, data)
+        }
+        return data
     }
 
     fun statusDataList(): List<PlayerData> {

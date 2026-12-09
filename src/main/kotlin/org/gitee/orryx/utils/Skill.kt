@@ -61,11 +61,15 @@ private fun SkillParameter.runCompiledSkill(
         compiled,
         ScriptInvocation(adaptPlayer(player), this, map),
     )
-    val runningSpace = ScriptManager.runningSkillScriptsMap.getOrPut(player.uniqueId) {
-        org.gitee.orryx.core.kether.PlayerRunningSpace(player)
+    val runningSpace = ScriptManager.getOrCreateSkillSpace(player)
+    runningSpace?.invoke(execution, scriptKey)
+    execution.future.whenComplete { _, _ ->
+        if (runningSpace != null) {
+            runningSpace.release(execution, scriptKey)
+        } else {
+            runCatching { execution.close() }.onFailure(Throwable::printStackTrace)
+        }
     }
-    runningSpace.invoke(execution, scriptKey)
-    execution.future.whenComplete { _, _ -> runningSpace.release(execution, scriptKey) }
     return execution.future
 }
 

@@ -9,6 +9,8 @@ class PlayerRunningSpace(val player: Player) {
 
     private val runningSpaceMap by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { ConcurrentHashMap<String, RunningSpace>() }
 
+    fun isEmpty(): Boolean = runningSpaceMap.isEmpty()
+
     fun invoke(context: ScriptContext, tag: String) {
         runningSpaceMap.getOrPut(tag) { RunningSpace(tag) }.addScriptContext(context)
     }
@@ -22,6 +24,9 @@ class PlayerRunningSpace(val player: Player) {
             removeScriptContext(context)
             if (isEmpty()) runningSpaceMap.remove(tag, this)
         }
+        if (runningSpaceMap.isEmpty()) {
+            ScriptManager.removeSpaceIfEmpty(player.uniqueId, this)
+        }
         ScriptManager.cleanUp(context)
     }
 
@@ -30,6 +35,9 @@ class PlayerRunningSpace(val player: Player) {
             removeExecution(execution)
             if (isEmpty()) runningSpaceMap.remove(tag, this)
         }
+        if (runningSpaceMap.isEmpty()) {
+            ScriptManager.removeSpaceIfEmpty(player.uniqueId, this)
+        }
         if (execution is AutoCloseable) runCatching { execution.close() }.onFailure(Throwable::printStackTrace)
     }
 
@@ -37,6 +45,9 @@ class PlayerRunningSpace(val player: Player) {
         runningSpaceMap.entries.toList().forEach { (tag, space) ->
             space.terminate()
             if (space.isEmpty()) runningSpaceMap.remove(tag, space)
+        }
+        if (runningSpaceMap.isEmpty()) {
+            ScriptManager.removeSpaceIfEmpty(player.uniqueId, this)
         }
     }
 
@@ -52,6 +63,9 @@ class PlayerRunningSpace(val player: Player) {
         runningSpaceMap[tag]?.let { space ->
             space.terminate()
             if (space.isEmpty()) runningSpaceMap.remove(tag, space)
+        }
+        if (runningSpaceMap.isEmpty()) {
+            ScriptManager.removeSpaceIfEmpty(player.uniqueId, this)
         }
     }
 }

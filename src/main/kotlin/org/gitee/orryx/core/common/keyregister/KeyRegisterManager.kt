@@ -35,6 +35,7 @@ object KeyRegisterManager {
 
     @SubscribeEvent
     private fun onQuit(e: PlayerQuitEvent) {
+        players.remove(e.player.uniqueId)
         keyRegisterMap.remove(e.player.uniqueId)
     }
 

@@ -38,13 +38,21 @@ object BuffActions {
     class PlayerBuff(val player: Player, val buff: Buff, val timeout: Long) : SimpleTimeoutTask(timeout) {
 
         override val closed: () -> Unit = {
-            playerBuffMap[player.uniqueId]?.remove(buff.key)
+            val map = playerBuffMap[player.uniqueId]
+            if (map != null) {
+                map.remove(buff.key, this)
+                if (map.isEmpty()) {
+                    playerBuffMap.remove(player.uniqueId, map)
+                }
+            }
         }
     }
 
     @SubscribeEvent
     private fun quit(e: PlayerQuitEvent) {
-        playerBuffMap.remove(e.player.uniqueId)
+        playerBuffMap.remove(e.player.uniqueId)?.values?.toList()?.forEach {
+            SimpleTimeoutTask.cancel(it)
+        }
     }
 
     @Config("buffs.yml", migrate = true)
@@ -65,9 +73,10 @@ object BuffActions {
     }
 
     fun sendBuff(player: Player, name: String, timeout: Long) {
+        if (!player.isOnline) return
         val buff = buffMap[name] ?: return
+        playerBuffMap[player.uniqueId]?.remove(name)?.let { SimpleTimeoutTask.cancel(it) }
         val map = playerBuffMap.computeIfAbsent(player.uniqueId) { ConcurrentHashMap() }
-        map[name]?.let { SimpleTimeoutTask.cancel(it) }
         map[name] = PlayerBuff(player, buff, timeout).register() as PlayerBuff
         if (DragonCorePlugin.isEnabled) {
             sendBuffDragonCore(player, buff, timeout)
@@ -75,15 +84,15 @@ object BuffActions {
     }
 
     fun clearBuff(player: Player, name: String) {
-        playerBuffMap[player.uniqueId]?.get(name)?.closed?.invoke()
+        playerBuffMap[player.uniqueId]?.remove(name)?.let { SimpleTimeoutTask.cancel(it) }
         if (DragonCorePlugin.isEnabled) {
             clearBuffDragonCore(player, name)
         }
     }
 
     fun clearBuffAll(player: Player) {
-        playerBuffMap[player.uniqueId]?.values?.toList()?.forEach {
-            it.closed()
+        playerBuffMap.remove(player.uniqueId)?.values?.toList()?.forEach {
+            SimpleTimeoutTask.cancel(it)
         }
         if (DragonCorePlugin.isEnabled) {
             clearBuffDragonCoreAll(player)

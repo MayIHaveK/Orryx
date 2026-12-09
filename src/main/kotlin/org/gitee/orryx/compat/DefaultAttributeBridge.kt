@@ -8,15 +8,22 @@ import org.gitee.orryx.api.events.damage.OrryxDamageEvents
 import org.gitee.orryx.utils.doDamage
 import taboolib.common.platform.function.warning
 import taboolib.module.kether.ScriptContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 class DefaultAttributeBridge: IAttributeBridge {
 
+    private fun warnMissingAttributePluginOnce() {
+        if (warnedMissingPlugin.compareAndSet(false, true)) {
+            warning("Not Found Attribute Plugin")
+        }
+    }
+
     override fun addAttribute(entity: LivingEntity, key: String, value: List<String>, timeout: Long) {
-        warning("Not Found Attribute Plugin")
+        warnMissingAttributePluginOnce()
     }
 
     override fun removeAttribute(entity: LivingEntity, key: String) {
-        warning("Not Found Attribute Plugin")
+        warnMissingAttributePluginOnce()
     }
 
     override fun damage(attacker: LivingEntity, target: LivingEntity, damage: Double, type: DamageType, context: ScriptContext?) {
@@ -29,6 +36,10 @@ class DefaultAttributeBridge: IAttributeBridge {
     }
 
     override fun update(entity: LivingEntity) {
-        warning("Not Found Attribute Plugin")
+        warnMissingAttributePluginOnce()
+    }
+
+    companion object {
+        private val warnedMissingPlugin = AtomicBoolean(false)
     }
 }
