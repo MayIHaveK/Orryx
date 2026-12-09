@@ -1,0 +1,68 @@
+{
+    "$schema": "https://mayihavek.github.io/Orryx/kether/contracts/release-manifest-v1.schema.json",
+    "formatVersion": 1,
+    "releaseId": "Orryx@2.56.0+63b6be489494be504b42f1e6df9875599eaffcb1",
+    "channel": "snapshot",
+    "plugin": {
+        "id": "Orryx",
+        "version": "2.56.0",
+        "commit": "63b6be489494be504b42f1e6df9875599eaffcb1"
+    },
+    "schemaVersion": 3,
+    "generatedAt": "2026-12-09T11:28:48Z",
+    "previousReleaseId": "Orryx@2.54.130+31996f8244b16cd4629971c4bea417702184d49b",
+    "assets": {
+        "registry": {
+            "path": "kether-registry.json",
+            "mediaType": "application/json",
+            "bytes": 4105843,
+            "sha256": "2c191ebb4e81f08b87c6face0d8525b93d346d7e99a9ab0e3e6f9d57c88329c9"
+        },
+        "registryContract": {
+            "path": "kether-registry.schema.json",
+            "mediaType": "application/schema+json",
+            "bytes": 7935,
+            "sha256": "298c997a400d06605c3f5c050c629e47ef764253b19181e523f6a9d5ec47f080"
+        },
+        "schema": {
+            "path": "actions-schema.json",
+            "mediaType": "application/json",
+            "bytes": 2089480,
+            "sha256": "2468f40e9a139e89c56ad2198340d4f2b87b5b2da9642cc716614e953ef3bd08"
+        },
+        "schemaContract": {
+            "path": "actions-schema.schema.json",
+            "mediaType": "application/schema+json",
+            "bytes": 2715,
+            "sha256": "e7d179e3cb7c96f0789a5c0994840b5a856e8ff2df72b09754c64743fc373bc8"
+        },
+        "markdown": {
+            "path": "docs.md",
+            "mediaType": "text/markdown; charset=utf-8",
+            "bytes": 272011,
+            "sha256": "f39da2a9ef8aad0b5bb1a1077c6c0d3962d7467b0c4eb2f082244102baf15b49"
+        },
+        "changes": {
+            "path": "changes.json",
+            "mediaType": "application/json",
+            "bytes": 3199,
+            "sha256": "264623eb4564dc8187e3379bc35fc472fb85d0112888e02b32f882c2b4b38c46"
+        },
+        "checksums": {
+            "path": "checksums.json",
+            "mediaType": "application/json",
+            "bytes": 667,
+            "sha256": "a0d2bd1f80c9b535bbe40e0a195053bb45a88760aeb59cc52a118d7e5d67c48c"
+        }
+    },
+    "counts": {
+        "actions": 462,
+        "selectors": 36,
+        "triggers": 99,
+        "properties": 31
+    },
+    "compatibility": {
+        "minimumEditorManifestFormat": 1,
+        "minimumEditorSchemaVersion": 3
+    }
+}
